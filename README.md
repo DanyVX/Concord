@@ -8,7 +8,7 @@ Concord is an experimental, local-first coordination framework for independent c
 
 ## Status
 
-Phase 0 — design and feasibility. No working implementation, validated agent integrations, benchmark results, or accessibility conformance claims yet.
+Experimental Python core with Git worktrees and a supervised CLI under development. See [development status](DEVELOPMENT_STATUS.md) for verified milestones. No validated real-agent integrations, benchmark results, or accessibility conformance claims yet.
 
 ## Planned first release
 
@@ -25,6 +25,9 @@ Phase 0 — design and feasibility. No working implementation, validated agent i
 - [Human-computer interaction](docs/HCI.md)
 - [Research and prior art](docs/RESEARCH.md)
 - [Evaluation protocol](docs/EVALUATION.md)
+- [Roadmap and release gates](docs/ROADMAP.md)
+- [Workspace integrity](docs/WORKSPACES.md)
+- [CLI and process supervision](docs/SUPERVISION.md)
 
 ## Boundaries
 
