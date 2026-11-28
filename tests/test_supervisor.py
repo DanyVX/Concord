@@ -187,6 +187,27 @@ class SupervisorTests(unittest.TestCase):
         self.assertEqual(json.loads(result.stderr)["error"], "CLAIM_CONFLICT")
         self.assertFalse(self.run_dir.exists())
 
+    def test_lingering_child_rejected_and_terminated(self):
+        # Parent exits while a cooperative child stays in its process group.
+        # The supervisor must not treat this as a quiescent checkpoint.
+        script = (
+            "import subprocess,sys; from pathlib import Path; "
+            "p=subprocess.Popen([sys.executable,'-c','import time; time.sleep(30)']); "
+            "Path('backend/child.pid').write_text(str(p.pid))"
+        )
+        self.plan([self.step(script), self.commit("backend")], [self.commit("frontend")])
+        result = self.finish(self.start(), 1)
+        self.assertEqual(result["workers"][0]["state"], "recovery_required")
+        self.assertEqual(result["workers"][0]["code"], "LINGERING_PROCESS")
+        pid = int((self.run_dir / "worktrees/alpha/backend/child.pid").read_text())
+        try:
+            state = (Path("/proc") / str(pid) / "stat").read_text().rsplit(")", 1)[1].split()[0]
+        except FileNotFoundError:
+            state = "gone"
+        self.assertIn(state, {"gone", "Z", "X"})
+        self.assertEqual(git(self.run_dir / "worktrees/alpha", "rev-parse", "HEAD"), self.base)
+        self.assert_main()
+
     def test_environment_secrets_not_inherited(self):
         key = "CONCORD_TEST_SECRET"
         os.environ[key] = "never-pass"
