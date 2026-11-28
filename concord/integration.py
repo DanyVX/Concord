@@ -10,7 +10,7 @@ import time
 
 from .board import Board, BoardError
 from .contracts import blob, digest, verify_pins
-from .workspaces import WorkspaceManager, Workspace, SHA, _git, _head, _line
+from .workspaces import WorkspaceManager, Workspace, SHA, _git, _head, _line, _common
 
 
 @contextmanager
@@ -151,7 +151,9 @@ def publish(run_dir, approved_sha):
                 or result["contracts"] != meta["contracts"] or result["checks"] != expected_checks):
             raise BoardError("APPROVAL_MISMATCH", "Approve the exact current candidate with its matching test evidence.")
         target = root / "integration"
-        if target.is_symlink() or _head(target) != approved_sha:
+        if (target.is_symlink() or not target.is_dir() or _common(target) != manager.common
+                or Path(_line(target, "rev-parse", "--show-toplevel")).resolve() != target
+                or _head(target) != approved_sha):
             raise BoardError("CANDIDATE_CHANGED", "Integration worktree changed after testing.")
         manager._clean(Workspace("integration", target, "", meta["base"]))
         verify_pins(target, approved_sha, meta["contracts"] + meta["checks"])
