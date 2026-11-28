@@ -41,6 +41,7 @@ def parser():
     start.add_argument("manifest", type=Path)
     start.add_argument("--run-dir", required=True, type=Path)
     start.add_argument("--approve", required=True, action="store_true", help="Confirm you reviewed executable commands and scopes")
+    start.add_argument("--allow-provider", action="store_true", help="Explicitly approve potentially billable provider steps")
     start.add_argument("--json", action="store_true")
     for command, help_text in [
         ("status", "Show observed state and checkpoint progress"),
@@ -67,7 +68,7 @@ def main(argv=None):
                     print("Valid plan shape. Review all commands before approving execution.")
                     print(json.dumps(plan, ensure_ascii=True, indent=2))
                 return 0
-            result = supervise(plan, args.run_dir)
+            result = supervise(plan, args.run_dir, allow_provider=args.allow_provider)
             emit(result, args.json)
             return 0 if all(w["state"] == "scope_checked" for w in result["workers"]) else 1
         state = RunState(args.run_dir)
