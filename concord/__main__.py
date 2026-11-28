@@ -7,6 +7,7 @@ import sys
 
 from .board import BoardError
 from .supervisor import RunState, supervise, validate_plan
+from .integration import integrate, publish
 
 
 def emit(data, as_json):
@@ -43,6 +44,15 @@ def parser():
     start.add_argument("--approve", required=True, action="store_true", help="Confirm you reviewed executable commands and scopes")
     start.add_argument("--allow-provider", action="store_true", help="Explicitly approve potentially billable provider steps")
     start.add_argument("--json", action="store_true")
+    combine = commands.add_parser("integrate", help="Combine scope-checked commits and run pinned acceptance checks")
+    combine.add_argument("run_dir", type=Path)
+    combine.add_argument("--approve-checks", action="store_true", required=True, help="Approve execution of the pinned trusted check scripts")
+    combine.add_argument("--json", action="store_true")
+    release = commands.add_parser("publish", help="Create a review branch for the exact tested commit; never update main")
+    release.add_argument("run_dir", type=Path)
+    release.add_argument("--commit", required=True)
+    release.add_argument("--approve", action="store_true", required=True)
+    release.add_argument("--json", action="store_true")
     for command, help_text in [
         ("status", "Show observed state and checkpoint progress"),
         ("pause", "Request pause after current commands exit"),
@@ -71,6 +81,21 @@ def main(argv=None):
             result = supervise(plan, args.run_dir, allow_provider=args.allow_provider)
             emit(result, args.json)
             return 0 if all(w["state"] == "scope_checked" for w in result["workers"]) else 1
+        if args.command in {"integrate", "publish"}:
+            result = integrate(args.run_dir) if args.command == "integrate" else publish(args.run_dir, args.commit)
+            if args.json:
+                print(json.dumps(result, ensure_ascii=True, sort_keys=True))
+            else:
+                print("Integration: " + result["state"])
+                print("Exact checked commit: " + result["commit"])
+                for check in result["checks"]:
+                    print("  Passed: " + repr(check["path"]))
+                if result["published"]:
+                    print("Review branch: " + result["review_ref"])
+                else:
+                    print("Next: inspect the candidate and explicitly approve this exact commit before publication.")
+                print("Source branch unchanged; no acceptance or merge into main.")
+            return 0
         state = RunState(args.run_dir)
         if args.command in {"pause", "resume", "stop"}:
             state.control({"pause": "pause", "resume": "run", "stop": "stop"}[args.command])
