@@ -201,31 +201,31 @@ class ExchangeTests(unittest.TestCase):
             workers = []
             for name, peer, scope in (("alpha", "beta", "backend"), ("beta", "alpha", "frontend")):
                 prefix = (
-                    "import asyncio, json, os, sys\\n"
-                    "from mcp import Client, StdioServerParameters\\n"
-                    "from mcp.client.stdio import stdio_client\\n"
-                    "async def main():\\n"
-                    "    params = StdioServerParameters(command=sys.executable,args=['-I','-m','concord.mcp_server','--checkpoint',os.environ['CONCORD_CHECKPOINT']])\\n"
-                    "    async with Client(stdio_client(params)) as client:\\n"
-                    "        r=await client.call_tool('get_checkpoint',{})\\n"
-                    "        assert not r.is_error\\n"
-                    "        snapshot=json.loads(r.content[0].text)\\n"
+                    "import asyncio, json, os, sys\n"
+                    "from mcp import Client, StdioServerParameters\n"
+                    "from mcp.client.stdio import stdio_client\n"
+                    "async def main():\n"
+                    "    params = StdioServerParameters(command=sys.executable,args=['-I','-m','concord.mcp_server','--checkpoint',os.environ['CONCORD_CHECKPOINT']])\n"
+                    "    async with Client(stdio_client(params)) as client:\n"
+                    "        r=await client.call_tool('get_checkpoint',{})\n"
+                    "        assert not r.is_error\n"
+                    "        snapshot=json.loads(r.content[0].text)\n"
                 )
                 first = prefix + (
-                    f"        r=await client.call_tool('publish_report',{{'kind':'decision_proposal','message':'mcp-{name}','request_id':'d'}})\\n"
-                    "        assert not r.is_error and json.loads(r.content[0].text)['buffered']\\n"
-                    "asyncio.run(main())\\n"
+                    f"        r=await client.call_tool('publish_report',{{'kind':'decision_proposal','message':'mcp-{name}','request_id':'d'}})\n"
+                    "        assert not r.is_error and json.loads(r.content[0].text)['buffered']\n"
+                    "asyncio.run(main())\n"
                 )
                 second = prefix + (
-                    f"        proposals=[e['payload']['message'] for e in snapshot['events'] if e['worker']=={peer!r} and e['kind']=='decision_proposal']\\n"
-                    f"        assert proposals==['mcp-{peer}']\\n"
-                    "        r=await client.call_tool('publish_report',{'kind':'handoff','message':proposals[0],'request_id':'ack'})\\n"
-                    "        assert not r.is_error\\n"
-                    "asyncio.run(main())\\n"
-                    "from pathlib import Path\\nimport subprocess\\n"
-                    f"Path({scope!r}+'/app.py').write_text('mcp candidate')\\n"
-                    "subprocess.run(['git','add','.'],check=True)\\n"
-                    "subprocess.run(['git','commit','-m','candidate'],check=True)\\n"
+                    f"        proposals=[e['payload']['message'] for e in snapshot['events'] if e['worker']=={peer!r} and e['kind']=='decision_proposal']\n"
+                    f"        assert proposals==['mcp-{peer}']\n"
+                    "        r=await client.call_tool('publish_report',{'kind':'handoff','message':proposals[0],'request_id':'ack'})\n"
+                    "        assert not r.is_error\n"
+                    "asyncio.run(main())\n"
+                    "from pathlib import Path\nimport subprocess\n"
+                    f"Path({scope!r}+'/app.py').write_text('mcp candidate')\n"
+                    "subprocess.run(['git','add','.'],check=True)\n"
+                    "subprocess.run(['git','commit','-m','candidate'],check=True)\n"
                 )
                 workers.append({"id": name, "scopes": [scope], "steps": [
                     {"argv": [sys.executable, "-I", "-c", first], "timeout": 30},
@@ -233,7 +233,7 @@ class ExchangeTests(unittest.TestCase):
             run = root / "run"
             result = supervise({"repository": str(repo), "run_id": "mcp-exchange",
                                 "synchronize_checkpoints": True, "workers": workers}, run)
-            self.assertEqual([w["state"] for w in result["workers"]], ["scope_checked", "scope_checked"])
+            self.assertEqual([w["state"] for w in result["workers"]], ["scope_checked", "scope_checked"], result)
             events = Board(run / "board.sqlite3").read_updates()["events"]
             acks = {e["worker"]: e["payload"]["message"] for e in events if e["kind"] == "handoff"}
             self.assertEqual(acks, {"alpha": "mcp-beta", "beta": "mcp-alpha"})
