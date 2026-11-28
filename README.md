@@ -28,6 +28,8 @@ Experimental Python core with Git worktrees and a supervised CLI under developme
 - [Roadmap and release gates](docs/ROADMAP.md)
 - [Workspace integrity](docs/WORKSPACES.md)
 - [CLI and process supervision](docs/SUPERVISION.md)
+- [Experimental agent and MCP adapters](docs/AGENT_MCP.md)
+- [Contracts and integration](docs/INTEGRATION.md)
 
 ## Boundaries
 

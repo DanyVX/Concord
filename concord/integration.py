@@ -1,0 +1,166 @@
+"""Supervisor-selected integration checks and explicit review-branch publication."""
+from contextlib import contextmanager
+import fcntl
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+from .board import Board, BoardError
+from .contracts import blob, digest, verify_pins
+from .workspaces import WorkspaceManager, Workspace, SHA, _git, _head, _line, _common
+
+
+@contextmanager
+def locked(root):
+    root = Path(root).resolve()
+    if not (root / "run.json").is_file():
+        raise BoardError("RUN_MISSING", "Run descriptor missing. Start a new approved run.")
+    with (root / "integration.lock").open("a+b") as file:
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise BoardError("INTEGRATION_BUSY", "Another integration operation is active.") from exc
+        yield root
+
+
+def context(root):
+    from .supervisor import RunState
+    meta = json.loads((root / "run.json").read_text(encoding="utf-8"))
+    state = RunState(root).snapshot()
+    if state["supervisor_active"] or state["run"]["state"] != "finished":
+        raise BoardError("RUN_NOT_FINISHED", "Wait for a finished, quiescent run. Recover interrupted workers manually.")
+    if state["run"]["base"] != meta["base"] or len(state["workers"]) != 2:
+        raise BoardError("RUN_MISMATCH", "Run identity does not match the recorded base.")
+    if not meta["contracts"] or not meta["checks"]:
+        raise BoardError("PINS_REQUIRED", "Start an approved run with at least one contract and one acceptance check.")
+    manager = WorkspaceManager(meta["repository"], root / "worktrees", meta["run_id"], base_sha=meta["base"])
+    board = Board(root / "board.sqlite3")
+    verify_pins(manager.repository, meta["base"], meta["contracts"] + meta["checks"])
+    candidates = []
+    for row in sorted(state["workers"], key=lambda r: r["id"]):
+        sha = row["commit_sha"]
+        if row["state"] != "scope_checked" or not isinstance(sha, str) or not SHA.fullmatch(sha):
+            raise BoardError("SUBMISSION_MISSING", "Both workers need scope-checked commits.")
+        ws = manager.workspace(row["id"])
+        manager._verify_workspace(ws)
+        manager._clean(ws)
+        if _head(ws.path) != sha:
+            raise BoardError("WORKSPACE_CHANGED", "Worker branch moved after submission. Preserve and inspect it.")
+        evidence = board.submission_evidence(row["id"], meta["base"], sha)
+        if list(manager._changed_paths(ws, sha)) != evidence["changed_paths"]:
+            raise BoardError("DIFF_MISMATCH", "Actual history differs from recorded scope-check evidence.")
+        verify_pins(ws.path, sha, meta["contracts"] + meta["checks"])
+        candidates.append({"worker": row["id"], "sha": sha, "event_id": evidence["event_id"]})
+    return meta, manager, candidates
+
+
+def source_current(meta, repo):
+    if not meta["source_ref"] or not meta["source_ref"].startswith("refs/heads/"):
+        raise BoardError("SOURCE_DETACHED", "Publication requires a source branch, not detached HEAD.")
+    if _line(repo, "symbolic-ref", "HEAD") != meta["source_ref"] or _head(repo) != meta["base"]:
+        raise BoardError("SOURCE_MOVED", "Source branch changed since planning. Review a new run.")
+
+
+def check_command(path, cwd, timeout):
+    from .supervisor import ENV_KEYS, _exited, _end_group, _group_members
+    env = {k: v for k, v in os.environ.items() if k in ENV_KEYS}
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    p = subprocess.Popen([sys.executable, "-I", str(path)], cwd=cwd, env=env,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    deadline = time.monotonic() + timeout
+    try:
+        while not _exited(p) and time.monotonic() < deadline:
+            time.sleep(.03)
+        exited = _exited(p)
+        extra = _group_members(p.pid) if exited else []
+        quiet = _end_group(p)
+    except BaseException:
+        if p.returncode is None:
+            _end_group(p)
+        raise
+    if not quiet or extra:
+        raise BoardError("CHECK_PROCESS_REMAINS", "Acceptance check left child processes; inspect preserved integration work.")
+    if not exited:
+        raise BoardError("CHECK_TIMEOUT", "Acceptance check timed out; nothing was published.")
+    if p.returncode != 0:
+        raise BoardError("CHECK_FAILED", f"Acceptance check exited {p.returncode}; inspect the candidate. Nothing was published.")
+
+
+def integrate(run_dir):
+    """Construct one deterministic-order candidate, run pinned checks, never publish."""
+    with locked(run_dir) as root:
+        meta, manager, candidates = context(root)
+        source_current(meta, manager.repository)
+        target = root / "integration"
+        protected = root / "acceptance"
+        result_path = root / "integration-result.json"
+        if any(p.exists() or p.is_symlink() for p in (target, protected, result_path)):
+            raise BoardError("INTEGRATION_EXISTS", "Integration attempt already exists. Preserve it; use a new run.")
+        _git(manager.repository, "worktree", "add", "--detach", str(target), meta["base"])
+        for item in candidates:
+            _git(target, "-c", "user.name=Concord Integration",
+                 "-c", "user.email=integration@example.invalid", "-c", "commit.gpgsign=false",
+                 "-c", "rerere.enabled=false", "merge", "--no-ff", "--no-edit", item["sha"])
+        sha = _head(target)
+        verify_pins(target, sha, meta["contracts"] + meta["checks"])
+        ws = Workspace("integration", target, "", meta["base"])
+        manager._clean(ws)
+        protected.mkdir(mode=0o700)
+        checks = []
+        for number, pin in enumerate(meta["checks"]):
+            data = blob(manager.repository, meta["base"], pin["path"])
+            if digest(data) != pin["sha256"]:
+                raise BoardError("PIN_CHANGED", "Acceptance check bytes differ from the approved base.")
+            script = protected / (str(number) + ".py")
+            script.write_bytes(data)
+            script.chmod(0o400)
+            check_command(script, target, pin["timeout"])
+            manager._clean(ws)
+            if _head(target) != sha:
+                raise BoardError("CANDIDATE_CHANGED", "Acceptance check changed the candidate commit; reject it.")
+            checks.append({"path": pin["path"], "sha256": pin["sha256"], "passed": True})
+        _, _, current = context(root)
+        if candidates != current:
+            raise BoardError("SUBMISSION_CHANGED", "Submission evidence changed while checks ran.")
+        source_current(meta, manager.repository)
+        result = {"state": "awaiting_approval", "base": meta["base"], "commit": sha,
+                  "candidates": candidates, "contracts": meta["contracts"], "checks": checks,
+                  "accepted": False, "published": False}
+        with result_path.open("x", encoding="utf-8") as file:
+            json.dump(result, file, sort_keys=True)
+        return result
+
+
+def publish(run_dir, approved_sha):
+    """Explicit human approval of one exact checked SHA; create-only review ref."""
+    with locked(run_dir) as root:
+        meta, manager, candidates = context(root)
+        source_current(meta, manager.repository)
+        path = root / "integration-result.json"
+        if not path.is_file():
+            raise BoardError("CHECKS_REQUIRED", "No successful integration result. Run acceptance checks first.")
+        result = json.loads(path.read_text(encoding="utf-8"))
+        expected_checks = [{"path": p["path"], "sha256": p["sha256"], "passed": True} for p in meta["checks"]]
+        if (not isinstance(approved_sha, str) or not SHA.fullmatch(approved_sha)
+                or result["state"] != "awaiting_approval" or result["commit"] != approved_sha
+                or result["base"] != meta["base"] or result["candidates"] != candidates
+                or result["contracts"] != meta["contracts"] or result["checks"] != expected_checks):
+            raise BoardError("APPROVAL_MISMATCH", "Approve the exact current candidate with its matching test evidence.")
+        target = root / "integration"
+        if (target.is_symlink() or not target.is_dir() or _common(target) != manager.common
+                or Path(_line(target, "rev-parse", "--show-toplevel")).resolve() != target
+                or _head(target) != approved_sha):
+            raise BoardError("CANDIDATE_CHANGED", "Integration worktree changed after testing.")
+        manager._clean(Workspace("integration", target, "", meta["base"]))
+        verify_pins(target, approved_sha, meta["contracts"] + meta["checks"])
+        ref = "refs/heads/concord-review/" + manager.run_id
+        # Git transaction verifies the original branch and creates a fresh ref together.
+        # Never update main or any already existing review ref.
+        commands = f"start\nverify {meta['source_ref']} {meta['base']}\ncreate {ref} {approved_sha}\nprepare\ncommit\n"
+        _git(manager.repository, "update-ref", "--stdin", input_data=commands.encode())
+        return {**result, "state": "published_for_review", "review_ref": ref,
+                "published": True, "accepted": False}

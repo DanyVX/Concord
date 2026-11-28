@@ -314,3 +314,19 @@ class Board:
                 "timing": timing, "provider": provider,
                 "trust": "observed_checkpoint", "accepted": False,
             })
+
+    def submission_evidence(self, worker, base_sha, commit_sha):
+        """Revalidate current reservation tokens against the latest matching audit."""
+        with self._transaction() as db:
+            self._worker(db, worker)
+            active = list(db.execute("SELECT token,scope FROM reservations WHERE worker=? AND active=1", (worker,)))
+            for row in db.execute("SELECT seq,payload FROM events WHERE worker=? AND kind='submission_scope_checked' ORDER BY seq DESC", (worker,)):
+                payload = json.loads(row["payload"])
+                if payload["base_sha"] != base_sha or payload["commit_sha"] != commit_sha:
+                    continue
+                if not active or set(payload["tokens"]) != {r["token"] for r in active}:
+                    raise BoardError("STALE_FENCE", "Submission ownership changed. Inspect and reapprove a new run.")
+                if not all(any(contains(r["scope"], normalize(p)) for r in active) for p in payload["changed_paths"]):
+                    raise BoardError("SCOPE_VIOLATION", "Submission no longer matches current ownership.")
+                return {"event_id": row["seq"], **payload}
+            raise BoardError("SUBMISSION_MISSING", "No matching scope-check evidence. Do not integrate unverified work.")

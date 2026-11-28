@@ -17,7 +17,7 @@ def _identifier(value):
     return value
 
 
-def _git(cwd, *args, allowed=(0,)):
+def _git(cwd, *args, allowed=(0,), input_data=None):
     # Ignore inherited repository/index overrides and disable local hooks.
     # Repository configuration and the local OS account must still be trusted.
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
@@ -27,7 +27,7 @@ def _git(cwd, *args, allowed=(0,)):
         result = subprocess.run(
             ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
              "-C", str(cwd), *args],
-            env=env, capture_output=True, timeout=30, check=False,
+            env=env, input=input_data, capture_output=True, timeout=30, check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise BoardError("GIT_UNAVAILABLE", "Git did not complete. Inspect the repository and retry; no cleanup was attempted.") from exc
