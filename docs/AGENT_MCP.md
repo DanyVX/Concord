@@ -1,6 +1,6 @@
 # Phase 4 — MCP and provider feasibility
 
-**Status: live-provider gate not yet passed.** The offline implementation exposes the official MCP SDK over stdio and tests real protocol traffic without model credentials. Live provider compatibility must be observed, not inferred from those tests.
+**Status: Phase 4A engineering verified on the recorded candidate; Phase 4B live-provider gate not yet passed.** Provider steps are experimental and explicitly opt-in. No verified provider compatibility claim. The offline implementation exposes the official MCP SDK over stdio and tests real protocol traffic without model credentials. Live provider compatibility must be observed, not inferred from those tests.
 
 ## Interaction and authority
 Each command receives a fixed snapshot of up to 100 ordered board events plus current reservations. The supervisor advances the worker cursor only after a read and a successful command exit. A snapshot may be stale or paginated; read the reported revision, cursor and has_more. No unsolicited messages arrive mid-command. Reports are buffered, bounded to 16 per checkpoint, tagged unverified, and only published atomically after a quiescent successful exit. Failed commands preserve their private outbox, never flush it. Request IDs make identical buffered retries safe. Synchronized checkpoint mode is optional; equal step counts are required and a failed peer blocks later steps. It is not automatic dependency scheduling.
