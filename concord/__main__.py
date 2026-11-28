@@ -22,6 +22,9 @@ def emit(data, as_json):
                 text += " | " + worker["code"]
             print(text)
             print("  Workspace: " + repr(worker["workspace"]))
+            print("  Assigned scopes: " + ", ".join(worker["scopes"]))
+            if worker["state"] in {"failed", "timed_out", "stopped", "unknown", "recovery_required"}:
+                print("  Next: inspect preserved work; do not reuse this run or release ownership automatically.")
             if worker["commit_sha"]:
                 print("  Scope-checked commit: " + worker["commit_sha"])
         print("No work has been accepted or merged by this command.")
