@@ -21,7 +21,8 @@ def _git(cwd, *args, allowed=(0,)):
     # Ignore inherited repository/index overrides and disable local hooks.
     # Repository configuration and the local OS account must still be trusted.
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env.update(GIT_TERMINAL_PROMPT="0", LC_ALL="C")
+    env.update(GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1",
+               GIT_OPTIONAL_LOCKS="0", LC_ALL="C")
     try:
         result = subprocess.run(
             ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
