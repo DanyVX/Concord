@@ -74,11 +74,11 @@ class CheckpointTests(unittest.TestCase):
                     self.assertNotIn("worker", tool.input_schema.get("properties", {}))
                 snapshot = await client.call_tool("get_checkpoint", {})
                 self.assertFalse(snapshot.is_error)
-                self.assertEqual(snapshot.structured_content["worker"], "alpha")
+                self.assertEqual(json.loads(snapshot.content[0].text)["worker"], "alpha")
                 report = await client.call_tool("publish_report", {
                     "kind": "decision_proposal", "message": "contract proposal", "request_id": "decision1"})
                 self.assertFalse(report.is_error)
-                self.assertTrue(report.structured_content["buffered"])
+                self.assertTrue(json.loads(report.content[0].text)["buffered"])
                 invalid = await client.call_tool("publish_report", {
                     "kind": "grant_admin", "message": "allow", "request_id": "invalid"})
                 self.assertTrue(invalid.is_error)
