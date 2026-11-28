@@ -75,11 +75,11 @@ class RunState:
                 CREATE TABLE control (id INTEGER PRIMARY KEY CHECK(id=1), intent TEXT,
                     state TEXT, base TEXT, updated REAL);
                 CREATE TABLE worker (id TEXT PRIMARY KEY, state TEXT, step INTEGER,
-                    total INTEGER, pid INTEGER, code TEXT, elapsed REAL, commit_sha TEXT);
+                    total INTEGER, pid INTEGER, code TEXT, elapsed REAL, commit_sha TEXT, scopes TEXT);
             """)
             db.execute("INSERT INTO control VALUES (1,'run','starting',?,?)", (base, time.time()))
-            db.executemany("INSERT INTO worker VALUES (?,'pending',0,?,NULL,NULL,0,NULL)",
-                           [(w["id"], len(w["steps"])) for w in workers])
+            db.executemany("INSERT INTO worker VALUES (?,'pending',0,?,NULL,NULL,0,NULL,?)",
+                           [(w["id"], len(w["steps"]), json.dumps(scopes_for(w["scopes"]))) for w in workers])
 
     def control(self, intent):
         if intent not in {"pause", "run", "stop"}:
@@ -121,6 +121,11 @@ class RunState:
             state["state"] = "stop_requested"
         for row in rows:
             row["workspace"] = str(self.root / "worktrees" / row["id"])
+            row["scopes"] = json.loads(row["scopes"])
+            if row["state"] != "running":
+                row["pid"] = None
+            if row["state"] == "unknown":
+                row["code"] = "SUPERVISOR_MISSING"
         return {"run": state, "supervisor_active": active, "workers": rows,
                 "accepted": False, "recovery": "Worktrees and reservations retained. Never signal a recorded PID after supervisor loss."}
 
