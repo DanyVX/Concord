@@ -45,7 +45,7 @@ def normalize(scope):
         raise BoardError("INVALID_SCOPE", "Use a nonempty repository-relative path.")
     parts = scope.split("/")
     if any(not re.fullmatch(r"[A-Za-z0-9_.-]+", p) or
-           p.lower() in {".", "..", ".git"} for p in parts):
+           p.lower() in {".", "..", ".git"} or p.endswith(".") for p in parts):
         raise BoardError("INVALID_SCOPE", "Use a relative POSIX path without traversal, Git metadata or wildcards.")
     return scope.lower()
 
@@ -97,12 +97,20 @@ class Board:
                 db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
                 yield db
                 db.commit()
+            except sqlite3.OperationalError as exc:
+                db.rollback()
+                code = getattr(exc, "sqlite_errorcode", 0) or 0
+                if (code & 255) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                    raise BoardError("BOARD_BUSY", "Coordination board is busy. Retry the entire operation after refreshing status.") from exc
+                raise
             except BaseException:
                 db.rollback()
                 raise
 
     @staticmethod
     def _worker(db, worker):
+        if not isinstance(worker, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", worker):
+            raise BoardError("INVALID_WORKER", "Use a short alphanumeric worker identifier.")
         if not db.execute("SELECT 1 FROM workers WHERE id=?", (worker,)).fetchone():
             raise BoardError("UNKNOWN_WORKER", "Ask the supervisor to register this worker.")
 
@@ -126,12 +134,14 @@ class Board:
             self._event(db, worker, "registered", {"scopes": paths})
 
     def claim(self, worker, scopes):
-        """All-or-nothing reservations; no waiting while holding partial locks."""
+        """One all-or-nothing batch per worker; never wait while holding a batch."""
         paths = scopes_for(scopes)
         with self._transaction(write=True) as db:
             self._worker(db, worker)
             allowed = [r[0] for r in db.execute("SELECT scope FROM allowed WHERE worker=?", (worker,))]
             active = list(db.execute("SELECT token, worker, scope FROM reservations WHERE active=1"))
+            if any(row["worker"] == worker for row in active):
+                raise BoardError("ACTIVE_BATCH", "Finish the current scope or release all reservations at a safe checkpoint before requesting a new batch.")
             for path in paths:
                 if not any(contains(p, path) for p in allowed):
                     raise BoardError("SCOPE_VIOLATION", f"{path} is outside assigned scope. Ask the supervisor to revise the plan.")
