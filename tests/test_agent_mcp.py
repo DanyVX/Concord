@@ -14,6 +14,7 @@ from concord import Board, BoardError
 from concord.checkpoint import Checkpoint
 from concord.providers import preflight, provider_argv, provider_environment
 from concord.supervisor import supervise, validate_plan
+from examples.live_provider_trial import assess, plan_for
 from test_workspaces import init_repo, git
 
 
@@ -123,6 +124,33 @@ class AdapterTests(unittest.TestCase):
             with self.assertRaises(BoardError) as ctx:
                 preflight(plan, True)
         self.assertEqual(ctx.exception.code, "PROVIDER_AUTH_MISSING")
+
+    def test_live_trial_gate_rejects_missing_or_incorrect_evidence(self):
+        decisions = {"alpha": "FORMAT_a", "beta": "FORMAT_b"}
+        plan = plan_for("/tmp/disposable", decisions, {})
+        validate_plan(plan)
+        self.assertNotIn(decisions["beta"], plan["workers"][0]["steps"][1]["prompt"])
+        self.assertNotIn(decisions["alpha"], plan["workers"][1]["steps"][1]["prompt"])
+        result = {"workers": [{"state": "scope_checked"}, {"state": "scope_checked"}]}
+        with self.assertRaises(BoardError) as ctx:
+            assess(result, [], decisions)
+        self.assertEqual(ctx.exception.code, "LIVE_GATE_FAILED")
+        events = []
+        for name, peer, provider, seq in (("alpha", "beta", "codex", 1), ("beta", "alpha", "claude", 2)):
+            events.append({"worker": name, "kind": "decision_proposal", "seq": seq,
+                           "payload": {"checkpoint": 0, "message": decisions[name]}})
+            events.append({"worker": name, "kind": "handoff", "seq": seq+2,
+                           "payload": {"checkpoint": 1, "message": decisions[peer]}})
+            for i in (0, 1):
+                events.append({"worker": name, "kind": "checkpoint_observed", "seq": seq+4+i*2,
+                               "payload": {"checkpoint": i, "provider": provider, "read_calls": 1,
+                                           "snapshot_after": 0, "snapshot_cursor": 2,
+                                           "timing": {"started": i, "ended": i+1}}})
+        # Synthetic records exercise the gate logic; never count as real evidence.
+        self.assertTrue(assess(result, events, decisions)["peer_exchange_verified"])
+        events[1]["payload"]["message"] = "wrong"
+        with self.assertRaises(BoardError):
+            assess(result, events, decisions)
 
 
 class ExchangeTests(unittest.TestCase):
