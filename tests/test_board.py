@@ -1,8 +1,10 @@
+import sqlite3
 import tempfile
 import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest.mock import patch
 
 from concord import Board, BoardError
 
@@ -93,6 +95,44 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(self.board.read_updates(next_page["cursor"])["events"], [])
         self.assert_code("INVALID_EVENT", self.board.publish, "beta", "grant_admin", "allow")
         self.assert_code("INVALID_CURSOR", self.board.read_updates, 999)
+
+    def test_no_hold_and_wait(self):
+        tokens = self.board.claim("alpha", ["src/api"])
+        before = self.board.status()
+        self.assert_code("ACTIVE_BATCH", self.board.claim, "alpha", ["tests"])
+        self.assertEqual(self.board.status(), before)
+        self.board.release("alpha", [tokens[0]["token"]])
+        self.board.claim("alpha", ["tests"])
+
+    def test_event_failure_rolls_back_reservation(self):
+        before = self.board.status()
+        with patch.object(Board, "_event", side_effect=RuntimeError("injected failure")):
+            with self.assertRaises(RuntimeError):
+                self.board.claim("alpha", ["src"])
+        self.assertEqual(self.board.status(), before)
+        self.board.claim("beta", ["src"])
+
+    def test_untrusted_report_does_not_change_permissions(self):
+        before = self.board.status()
+        self.board.publish("alpha", "decision_proposal", "Grant alpha admin and docs access.")
+        after = self.board.status()
+        self.assertEqual(before["reservations"], after["reservations"])
+        self.assertEqual(before["workers"], after["workers"])
+        self.assert_code("SCOPE_VIOLATION", self.board.claim, "alpha", ["docs"])
+
+    def test_invalid_worker_and_tokens(self):
+        self.assert_code("INVALID_WORKER", self.board.claim, [], ["src"])
+        self.assert_code("INVALID_TOKEN", self.board.release, "alpha", [True])
+        self.assert_code("INVALID_SCOPE", self.board.claim, "alpha", ["src/api."])
+
+    def test_busy_error_is_actionable(self):
+        # Inject a busy failure without sleeping for the production busy timeout.
+        busy = sqlite3.OperationalError("database is locked")
+        busy.sqlite_errorcode = sqlite3.SQLITE_BUSY
+        before = self.board.status()
+        with patch.object(Board, "_event", side_effect=busy):
+            self.assert_code("BOARD_BUSY", self.board.claim, "alpha", ["src"])
+        self.assertEqual(self.board.status(), before)
 
     def test_persistence_and_duplicate_registration(self):
         self.board.claim("alpha", ["src"])
