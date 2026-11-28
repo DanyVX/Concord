@@ -1,0 +1,178 @@
+"""Trusted-supervisor Git workspace operations. Not a security sandbox."""
+from dataclasses import dataclass
+import os
+from pathlib import Path
+import re
+import subprocess
+
+from .board import BoardError, normalize
+
+SHA = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
+IDENT = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
+def _identifier(value):
+    if not isinstance(value, str) or not IDENT.fullmatch(value):
+        raise BoardError("INVALID_ID", "Use a short alphanumeric run or worker identifier.")
+    return value
+
+
+def _git(cwd, *args, allowed=(0,)):
+    # Ignore inherited repository/index overrides and disable local hooks.
+    # Repository configuration and the local OS account must still be trusted.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_TERMINAL_PROMPT="0", LC_ALL="C")
+    try:
+        result = subprocess.run(
+            ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
+             "-C", str(cwd), *args],
+            env=env, capture_output=True, timeout=30, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise BoardError("GIT_UNAVAILABLE", "Git did not complete. Inspect the repository and retry; no cleanup was attempted.") from exc
+    if result.returncode not in allowed:
+        detail = result.stderr.decode("utf-8", "replace").strip()[:400]
+        raise BoardError("GIT_FAILED", f"Git {args[0]} failed ({result.returncode}): {detail!r}. Inspect preserved work.")
+    return result
+
+
+def _line(cwd, *args):
+    return _git(cwd, *args).stdout.decode("utf-8", "strict").rstrip("\n")
+
+
+def _head(cwd):
+    return _line(cwd, "rev-parse", "--verify", "HEAD^{commit}")
+
+
+def _common(cwd):
+    return Path(_line(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve()
+
+
+@dataclass(frozen=True)
+class Workspace:
+    worker: str
+    path: Path
+    branch: str
+    base_sha: str
+
+
+@dataclass(frozen=True)
+class Submission:
+    worker: str
+    base_sha: str
+    commit_sha: str
+    changed_paths: tuple[str, ...]
+    event_id: int
+    accepted: bool = False
+
+
+class WorkspaceManager:
+    """One run, one immutable base; caller must stop worker writes before inspection."""
+
+    def __init__(self, repository, root, run_id, *, base_sha=None):
+        self.repository = Path(repository).resolve()
+        self.root = Path(root).resolve()
+        self.run_id = _identifier(run_id)
+        if (self.repository == self.root or self.repository in self.root.parents
+                or self.root in self.repository.parents):
+            raise BoardError("INVALID_ROOT", "Choose a workspace root separate from the source repository.")
+        if Path(_line(self.repository, "rev-parse", "--show-toplevel")).resolve() != self.repository:
+            raise BoardError("INVALID_REPOSITORY", "Choose the root of a non-bare Git repository.")
+        self.common = _common(self.repository)
+        if base_sha is None:
+            base_sha = _head(self.repository)
+        if not isinstance(base_sha, str) or not SHA.fullmatch(base_sha):
+            raise BoardError("INVALID_COMMIT", "Use a full immutable base commit ID.")
+        if _line(self.repository, "rev-parse", "--verify", base_sha + "^{commit}") != base_sha:
+            raise BoardError("INVALID_COMMIT", "The base must identify a commit, not a tag or another object.")
+        self.base_sha = base_sha
+
+    def workspace(self, worker):
+        worker = _identifier(worker)
+        return Workspace(worker, self.root / worker, f"concord/{self.run_id}/{worker}", self.base_sha)
+
+    def create(self, worker):
+        """Never overwrite an existing path or branch; preserve partial failures."""
+        ws = self.workspace(worker)
+        if ws.path.exists() or ws.path.is_symlink():
+            raise BoardError("WORKSPACE_EXISTS", "Workspace already exists. Inspect or recover it; no files were removed.")
+        if _git(self.repository, "show-ref", "--verify", "--quiet",
+                "refs/heads/" + ws.branch, allowed=(0, 1)).returncode == 0:
+            raise BoardError("BRANCH_EXISTS", "Worker branch already exists. Recover it or choose a new run ID.")
+        self.root.mkdir(parents=True, exist_ok=True)
+        _git(self.repository, "worktree", "add", "-b", ws.branch, str(ws.path), self.base_sha)
+        self._verify_workspace(ws)
+        if _head(ws.path) != self.base_sha:
+            raise BoardError("BASE_MISMATCH", "New worktree did not start at the recorded base. Inspect it before use.")
+        return ws
+
+    def _verify_workspace(self, ws):
+        if not ws.path.is_dir() or ws.path.is_symlink() or ws.path.resolve() != ws.path:
+            raise BoardError("WORKSPACE_MISSING", "Expected workspace is missing or redirected. Inspect it without deleting work.")
+        if Path(_line(ws.path, "rev-parse", "--show-toplevel")).resolve() != ws.path or _common(ws.path) != self.common:
+            raise BoardError("WRONG_REPOSITORY", "Workspace does not belong to this repository.")
+        branch = _git(ws.path, "symbolic-ref", "--quiet", "HEAD", allowed=(0, 1))
+        if branch.returncode or branch.stdout.decode("utf-8").strip() != "refs/heads/" + ws.branch:
+            raise BoardError("WRONG_BRANCH", "Workspace is detached or on another branch. Preserve work and restore the assigned branch.")
+
+    @staticmethod
+    def _clean(ws):
+        if _git(ws.path, "status", "--porcelain=v1", "-z", "--untracked-files=all",
+                "--ignore-submodules=none").stdout:
+            raise BoardError("DIRTY_WORKSPACE", "Uncommitted changes remain. Review and commit intended work before submission; nothing was deleted.")
+
+    def _changed_paths(self, ws, head):
+        if head == self.base_sha:
+            raise BoardError("EMPTY_SUBMISSION", "No new commits exist. Submit only after committing intended changes.")
+        if _git(ws.path, "merge-base", "--is-ancestor", self.base_sha, head,
+                allowed=(0, 1)).returncode:
+            raise BoardError("BASE_MISMATCH", "Candidate does not descend from the recorded base.")
+        history = _line(ws.path, "rev-list", "--reverse", "--parents", self.base_sha + ".." + head).splitlines()
+        if len(history) > 1000:
+            raise BoardError("DIFF_LIMIT", "Submission exceeds 1000 commits. Ask the supervisor to review a smaller task.")
+        parent = self.base_sha
+        paths = set()
+        for row in history:
+            fields = row.split()
+            if len(fields) != 2 or fields[1] != parent:
+                raise BoardError("NONLINEAR_HISTORY", "Only linear worker histories are supported. Preserve this branch for review.")
+            commit = fields[0]
+            # No rename detection: both the deleted and added paths are audited.
+            # Raw modes let us conservatively reject symlink/submodule changes.
+            raw = _git(ws.path, "diff-tree", "-r", "--no-commit-id", "--raw", "-z",
+                       "--no-renames", "--no-ext-diff", parent, commit, "--").stdout
+            items = raw.split(b"\0")
+            if items[-1] != b"" or (len(items) - 1) % 2:
+                raise BoardError("INVALID_DIFF", "Git returned an unexpected diff format.")
+            for index in range(0, len(items) - 1, 2):
+                meta = items[index].split()
+                if len(meta) != 5 or not meta[0].startswith(b":"):
+                    raise BoardError("INVALID_DIFF", "Git returned an unexpected diff record.")
+                if meta[0][1:] in (b"120000", b"160000") or meta[1] in (b"120000", b"160000"):
+                    raise BoardError("UNSUPPORTED_DIFF", "Symlink and submodule changes require manual review.")
+                try:
+                    path = items[index + 1].decode("utf-8", "strict")
+                except UnicodeDecodeError as exc:
+                    raise BoardError("INVALID_SCOPE", "A changed path is not valid UTF-8. Manual review required.") from exc
+                normalize(path)
+                paths.add(path)
+                if len(paths) > 4096:
+                    raise BoardError("DIFF_LIMIT", "Submission exceeds 4096 distinct changed paths.")
+            parent = commit
+        if parent != head or not paths:
+            raise BoardError("EMPTY_SUBMISSION", "No auditable changed paths were found.")
+        return tuple(sorted(paths))
+
+    def submit(self, board, worker, tokens):
+        """Inspect actual history then record a scope audit, never merge or accept."""
+        ws = self.workspace(worker)
+        self._verify_workspace(ws)
+        self._clean(ws)
+        head = _head(ws.path)
+        paths = self._changed_paths(ws, head)
+        self._verify_workspace(ws)
+        self._clean(ws)
+        if _head(ws.path) != head:
+            raise BoardError("WORKSPACE_CHANGED", "Candidate changed during inspection. Stop worker writes and retry.")
+        event = board.record_submission(worker, tokens, self.base_sha, head, list(paths))
+        return Submission(worker, self.base_sha, head, paths, event)
