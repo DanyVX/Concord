@@ -1,0 +1,17 @@
+# Run the Phase 4 live trial in GitHub
+
+This workflow is separate test infrastructure. It does not merge Phase 4 product code, claim real interoperability or advance the roadmap.
+
+## Before dispatch
+1. Review [the pinned source candidate](https://github.com/DanyVX/Concord/tree/8f7366ac535d213d23ced1b3cb2146c0d4bf8c23), [PR #8](https://github.com/DanyVX/Concord/pull/8) and the workflow. Confirm the credential-free infrastructure PR has passed and been merged.
+2. In repository Settings → Environments, create `concord-live-trial`. Restrict deployments to main and configure required reviewer approval if available. Use short-lived, restricted API keys with provider-side spending limits. Add environment secrets named `CODEX_API_KEY` and `ANTHROPIC_API_KEY`. Never add values to files, chat or repository variables. API usage is billed separately from chat subscriptions.
+3. Open Actions → Concord Phase 4 live provider trial → Run workflow. Select main and explicitly check the billing consent input. Approve the protected environment if prompted.
+
+The manual job uses a GitHub-hosted Linux runner and a read-only GitHub token, checks out exactly the reviewed candidate, installs the pinned official CLI packages (Codex 0.172.0 and Claude Code 2.1.326) and MCP SDK, checks documented flags, then executes one disposable trial. No paid call is made in pull-request CI. The only step referencing secrets is the explicitly authorized trial step. No raw transcripts, provider caches or workspace artifacts are uploaded. The run's minimal summary is public on a public repository; do not use sensitive code or data.
+
+The trial launches four potentially billable model commands (two stages per provider), with 180 seconds per command and no automatic retry. Timeouts do not cap token cost; provider spend limits and explicit approval are necessary. Worktree/process-group isolation is not a security boundary; both clients execute under one OS account, so environment filtering is not protection against malicious code. Use only disposable, restricted keys; rotate/revoke after use. Never weaken a client sandbox to force a successful test.
+
+## Evidence
+Success requires actual overlapping Codex and Claude command intervals, observed MCP reads, exact bidirectional peer acknowledgements and verified scoped file content, two scope-checked commits and unchanged source main. The log reports minimal summary and provider versions. Any error is a failed or blocked live gate, not permission to merge. Preserve only non-sensitive diagnostic evidence in GitHub.
+
+The workflow checks CLI flags without credentials on PRs changing the workflow. This verifies installation and flag presence, not runtime authentication or model behavior. The pinned revision and versions are intentionally fixed; update them through a reviewed PR after any implementation fix.
