@@ -244,3 +244,65 @@ class Board:
                 "tokens": sorted(tokens), "changed_paths": paths,
                 "trust": "observed_scope_check", "accepted": False,
             })
+
+    def checkpoint_snapshot(self, worker, after=0):
+        """Capture a bounded immutable view in one read transaction."""
+        if type(after) is not int or not 0 <= after <= 2**63 - 1:
+            raise BoardError("INVALID_CURSOR", "Use a nonnegative checkpoint cursor.")
+        with self._transaction() as db:
+            self._worker(db, worker)
+            revision = db.execute("SELECT COALESCE(MAX(seq),0) FROM events").fetchone()[0]
+            if after > revision:
+                raise BoardError("INVALID_CURSOR", "Cursor exceeds the board revision.")
+            rows = db.execute("SELECT * FROM events WHERE seq>? ORDER BY seq LIMIT 100", (after,))
+            events = [{**dict(r), "payload": json.loads(r["payload"])} for r in rows]
+            cursor = events[-1]["seq"] if events else after
+            return {"worker": worker, "after": after, "cursor": cursor, "revision": revision,
+                    "has_more": cursor < revision, "events": events,
+                    "reservations": [dict(r) for r in db.execute(
+                        "SELECT token, worker, scope FROM reservations WHERE active=1 ORDER BY token")],
+                    "trust": "mixed_observed_state_and_untrusted_reports"}
+
+    def commit_checkpoint(self, worker, number, snapshot, reports, read_count):
+        """Trusted supervisor: flush a sealed checkpoint exactly once after successful exit."""
+        if type(number) is not int or not 0 <= number < 32 or type(read_count) is not int or read_count < 0:
+            raise BoardError("INVALID_CHECKPOINT", "Invalid checkpoint metadata.")
+        if not isinstance(snapshot, dict) or snapshot.get("worker") != worker or not all(
+            type(snapshot.get(k)) is int for k in ("after", "cursor", "revision")
+        ) or not 0 <= snapshot["after"] <= snapshot["cursor"] <= snapshot["revision"]:
+            raise BoardError("INVALID_CHECKPOINT", "Invalid snapshot cursor.")
+        if not isinstance(reports, list) or len(reports) > 16:
+            raise BoardError("INVALID_CHECKPOINT", "Checkpoint contains too many reports.")
+        for report in reports:
+            if (not isinstance(report, dict) or set(report) != {"kind", "message", "request_id"}
+                    or report["kind"] not in REPORT_TYPES or not isinstance(report["message"], str)
+                    or not report["message"].strip() or len(report["message"]) > 2000
+                    or not isinstance(report["request_id"], str)
+                    or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", report["request_id"])):
+                raise BoardError("INVALID_EVENT", "Invalid buffered report.")
+        if len({r["request_id"] for r in reports}) != len(reports):
+            raise BoardError("INVALID_EVENT", "Duplicate buffered report IDs.")
+        with self._transaction(write=True) as db:
+            self._worker(db, worker)
+            # Checkpoint IDs are unique per worker within this board/run.
+            db.execute("CREATE TABLE IF NOT EXISTS committed_checkpoints ("
+                       "worker TEXT NOT NULL REFERENCES workers(id), number INTEGER NOT NULL, "
+                       "PRIMARY KEY(worker,number))")
+            if db.execute("SELECT 1 FROM committed_checkpoints WHERE worker=? AND number=?",
+                          (worker, number)).fetchone():
+                raise BoardError("CHECKPOINT_EXISTS", "Checkpoint already committed; no duplicate reports were added.")
+            revision = db.execute("SELECT COALESCE(MAX(seq),0) FROM events").fetchone()[0]
+            if snapshot["revision"] > revision:
+                raise BoardError("INVALID_CHECKPOINT", "Snapshot revision exceeds current board.")
+            db.execute("INSERT INTO committed_checkpoints VALUES (?,?)", (worker, number))
+            for report in reports:
+                self._event(db, worker, report["kind"], {
+                    "message": report["message"], "request_id": report["request_id"],
+                    "checkpoint": number, "trust": "unverified_agent_report",
+                })
+            return self._event(db, worker, "checkpoint_observed", {
+                "checkpoint": number, "snapshot_after": snapshot["after"],
+                "snapshot_cursor": snapshot["cursor"], "snapshot_revision": snapshot["revision"],
+                "read_calls": read_count, "reports": len(reports),
+                "trust": "observed_checkpoint", "accepted": False,
+            })
