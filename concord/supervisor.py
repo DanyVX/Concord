@@ -1,4 +1,5 @@
 """Linux cooperative process supervision. No automatic restart or takeover."""
+from contextlib import contextmanager
 import fcntl
 import json
 import os
@@ -55,15 +56,21 @@ class RunState:
         self.root = Path(root).resolve()
         self.path = self.root / "runtime.sqlite3"
 
+    @contextmanager
     def connect(self):
         if not self.path.is_file():
             raise BoardError("RUN_MISSING", "Run state is missing. Inspect the run directory; do not reuse it.")
         db = sqlite3.connect(self.path.as_uri() + "?mode=rw", uri=True, timeout=5)
         db.row_factory = sqlite3.Row
-        return db
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
 
     def initialize(self, workers, base):
-        with sqlite3.connect(self.path) as db:
+        self.path.touch(mode=0o600, exist_ok=False)
+        with self.connect() as db:
             db.executescript("""
                 CREATE TABLE control (id INTEGER PRIMARY KEY CHECK(id=1), intent TEXT,
                     state TEXT, base TEXT, updated REAL);
@@ -108,6 +115,10 @@ class RunState:
             for row in rows:
                 if row["state"] not in TERMINAL:
                     row["state"] = "unknown"
+        if active and state["intent"] == "pause" and state["state"] == "running":
+            state["state"] = "pause_requested" if any(r["state"] not in TERMINAL | {"paused"} for r in rows) else "paused"
+        elif active and state["intent"] == "stop" and state["state"] != "finished":
+            state["state"] = "stop_requested"
         for row in rows:
             row["workspace"] = str(self.root / "worktrees" / row["id"])
         return {"run": state, "supervisor_active": active, "workers": rows,
@@ -177,7 +188,6 @@ def supervise(plan, root):
         state.initialize(plan["workers"], manager.base_sha)
         board = Board(root / "board.sqlite3")
         live, index, totals, tokens, done, workspaces = {}, {}, {}, {}, set(), {}
-        started = time.monotonic()
         try:
             for w in plan["workers"]:
                 n = w["id"]
