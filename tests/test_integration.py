@@ -19,7 +19,7 @@ class IntegrationTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.repo = self.root / "source"
         init_repo(self.repo)
-        self.run = self.root / "run"
+        self.run_dir = self.root / "run"
         self.contract = self.repo / "api.json"
         self.check = self.repo / "acceptance.py"
         self.contract.write_text('{"format":"v1"}\n')
@@ -50,7 +50,7 @@ class IntegrationTests(unittest.TestCase):
                 "checks": [{"path": "acceptance.py", "timeout": 5}], "workers": workers}
 
     def execute(self, a="same", b="same"):
-        result = supervise(self.plan(a,b), self.run)
+        result = supervise(self.plan(a,b), self.run_dir)
         self.assertEqual([w["state"] for w in result["workers"]], ["scope_checked"]*2)
 
     def assert_code(self, code, fn, *args):
@@ -64,95 +64,95 @@ class IntegrationTests(unittest.TestCase):
 
     def test_successful_combination_requires_exact_human_approval(self):
         self.execute()
-        meta = json.loads((self.run / "run.json").read_text())
+        meta = json.loads((self.run_dir / "run.json").read_text())
         self.assertEqual(meta["contracts"], [{"path": "api.json","version": "v1",
                                                 "sha256": digest(self.contract.read_bytes())}])
-        result = integrate(self.run)
+        result = integrate(self.run_dir)
         self.assertEqual(result["state"], "awaiting_approval")
         self.assertFalse(result["published"])
         self.assertFalse(result["accepted"])
         self.assertEqual(len(result["candidates"]),2)
         self.assertTrue(result["checks"][0]["passed"])
         self.assertEqual(git(self.repo,"branch","--list","concord-review/trial"), "")
-        self.assert_code("APPROVAL_MISMATCH", publish, self.run, self.base)
-        published = publish(self.run, result["commit"])
+        self.assert_code("APPROVAL_MISMATCH", publish, self.run_dir, self.base)
+        published = publish(self.run_dir, result["commit"])
         self.assertTrue(published["published"])
         self.assertFalse(published["accepted"])
         self.assertEqual(git(self.repo,"rev-parse","concord-review/trial"),result["commit"])
-        self.assertEqual((self.run/"integration/backend/app.py").read_text(),"same")
-        self.assertEqual((self.run/"integration/frontend/app.py").read_text(),"same")
+        self.assertEqual((self.run_dir/"integration/backend/app.py").read_text(),"same")
+        self.assertEqual((self.run_dir/"integration/frontend/app.py").read_text(),"same")
         self.assert_source()
-        self.assert_code("GIT_FAILED",publish,self.run,result["commit"])
+        self.assert_code("GIT_FAILED",publish,self.run_dir,result["commit"])
         self.assert_source()
 
     def test_clean_merge_but_failed_behavior_never_publishes(self):
         self.execute("v1","v2")
-        self.assert_code("CHECK_FAILED",integrate,self.run)
-        self.assertEqual((self.run/"integration/backend/app.py").read_text(),"v1")
-        self.assertEqual((self.run/"integration/frontend/app.py").read_text(),"v2")
-        self.assertFalse((self.run/"integration-result.json").exists())
-        self.assert_code("CHECKS_REQUIRED",publish,self.run,self.base)
+        self.assert_code("CHECK_FAILED",integrate,self.run_dir)
+        self.assertEqual((self.run_dir/"integration/backend/app.py").read_text(),"v1")
+        self.assertEqual((self.run_dir/"integration/frontend/app.py").read_text(),"v2")
+        self.assertFalse((self.run_dir/"integration-result.json").exists())
+        self.assert_code("CHECKS_REQUIRED",publish,self.run_dir,self.base)
         self.assertEqual(git(self.repo,"branch","--list","concord-review/trial"),"")
         self.assert_source()
 
     def test_missing_contracts_or_checks_block_integration(self):
         plan=self.plan()
         del plan["checks"]
-        supervise(plan,self.run)
-        self.assert_code("PINS_REQUIRED",integrate,self.run)
+        supervise(plan,self.run_dir)
+        self.assert_code("PINS_REQUIRED",integrate,self.run_dir)
 
     def test_protected_paths_outside_worker_scopes(self):
         plan=self.plan()
         plan["contracts"]=[{"path":"backend/app.py","version":"v2"}]
         self.assert_code("PROTECTED_PATH",validate_plan,plan)
-        self.assertFalse(self.run.exists())
+        self.assertFalse(self.run_dir.exists())
 
     def test_stale_ownership_after_submission_blocks_integration(self):
         self.execute()
-        board=Board(self.run/"board.sqlite3")
+        board=Board(self.run_dir/"board.sqlite3")
         tokens=[r["token"] for r in board.status()["reservations"] if r["worker"]=="alpha"]
         board.release("alpha",tokens)
         board.claim("alpha",["backend"])
-        self.assert_code("STALE_FENCE",integrate,self.run)
-        self.assertFalse((self.run/"integration").exists())
+        self.assert_code("STALE_FENCE",integrate,self.run_dir)
+        self.assertFalse((self.run_dir/"integration").exists())
         self.assert_source()
 
     def test_source_ref_moved_after_tests_blocks_publication(self):
         self.execute()
-        result=integrate(self.run)
+        result=integrate(self.run_dir)
         (self.repo/"human.txt").write_text("new human work")
         self.commit_source("human advance")
-        self.assert_code("SOURCE_MOVED",publish,self.run,result["commit"])
+        self.assert_code("SOURCE_MOVED",publish,self.run_dir,result["commit"])
         self.assertEqual(git(self.repo,"branch","--list","concord-review/trial"),"")
         self.assert_source()
 
     def test_modified_integration_candidate_blocks_publication(self):
         self.execute()
-        result=integrate(self.run)
-        (self.run/"integration/backend/app.py").write_text("changed after tests")
-        self.assert_code("DIRTY_WORKSPACE",publish,self.run,result["commit"])
+        result=integrate(self.run_dir)
+        (self.run_dir/"integration/backend/app.py").write_text("changed after tests")
+        self.assert_code("DIRTY_WORKSPACE",publish,self.run_dir,result["commit"])
         self.assert_source()
 
     def test_worker_branch_movement_blocks_integration(self):
         self.execute()
-        worker=self.run/"worktrees/alpha"
+        worker=self.run_dir/"worktrees/alpha"
         (worker/"backend/app.py").write_text("new commit")
         git(worker,"add",".")
         git(worker,"commit","-m","post submission")
-        self.assert_code("WORKSPACE_CHANGED",integrate,self.run)
+        self.assert_code("WORKSPACE_CHANGED",integrate,self.run_dir)
         self.assert_source()
 
     def test_check_cannot_leave_dirty_candidate(self):
         self.check.write_text("from pathlib import Path; Path('backend/app.py').write_text('altered')")
         self.commit_source("update check")
         self.execute()
-        self.assert_code("DIRTY_WORKSPACE",integrate,self.run)
-        self.assertFalse((self.run/"integration-result.json").exists())
+        self.assert_code("DIRTY_WORKSPACE",integrate,self.run_dir)
+        self.assertFalse((self.run_dir/"integration-result.json").exists())
         self.assert_source()
 
     def test_pin_digest_mismatch_is_rejected(self):
         self.execute()
-        meta=json.loads((self.run/"run.json").read_text())
+        meta=json.loads((self.run_dir/"run.json").read_text())
         meta["contracts"][0]["sha256"]="0"*64
         self.assert_code("PIN_CHANGED",verify_pins,self.repo,self.base,meta["contracts"])
 
@@ -161,9 +161,9 @@ class IntegrationTests(unittest.TestCase):
         self.commit_source("slow check")
         plan=self.plan()
         plan["checks"][0]["timeout"]=1
-        supervise(plan,self.run)
-        self.assert_code("CHECK_TIMEOUT",integrate,self.run)
-        self.assertTrue((self.run/"integration/backend/app.py").exists())
+        supervise(plan,self.run_dir)
+        self.assert_code("CHECK_TIMEOUT",integrate,self.run_dir)
+        self.assertTrue((self.run_dir/"integration/backend/app.py").exists())
         self.assert_source()
 
 
