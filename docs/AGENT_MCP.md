@@ -1,0 +1,48 @@
+# Phase 4 — MCP and provider feasibility
+
+**Status: Phase 4A engineering verified on the recorded candidate; Phase 4B live-provider gate not yet passed.** Provider steps are experimental and explicitly opt-in. No verified provider compatibility claim. The offline implementation exposes the official MCP SDK over stdio and tests real protocol traffic without model credentials. Live provider compatibility must be observed, not inferred from those tests.
+
+## Interaction and authority
+Each command receives a fixed snapshot of up to 100 ordered board events plus current reservations. The supervisor advances the worker cursor only after a read and a successful command exit. A snapshot may be stale or paginated; read the reported revision, cursor and has_more. No unsolicited messages arrive mid-command. Reports are buffered, bounded to 16 per checkpoint, tagged unverified, and only published atomically after a quiescent successful exit. Failed commands close their private outbox, preserve its evidence and never flush it. Supervisor SIGKILL may leave an open checkpoint requiring manual inspection; do not relaunch or publish it. Request IDs make identical buffered retries safe. Synchronized checkpoint mode is optional; equal step counts are required and a failed peer blocks later steps. It is not automatic dependency scheduling.
+
+The worker-bound MCP interface intentionally exposes just:
+- get_checkpoint(): fixed snapshot, observed state and untrusted peer reports.
+- publish_report(kind, message, request_id): buffered informational report only.
+
+No agent-facing tools grant reservations, change identity, release ownership, submit code, or accept work. These remain trusted supervisor operations. The CLI fallback uses `python -m concord.checkpoint read` and `python -m concord.checkpoint report decision_proposal "message" --request-id d1` within a supervised command. Neither MCP nor the checkpoint DB is a same-user security sandbox.
+
+## Provider adapters
+A manifest step can instead have provider ("codex" or "claude"), prompt, timeout and optional model. The run requires both --approve and --allow-provider. Provider availability, optional SDK and selected provider API credentials are checked before creating a run. No credential appears in the manifest or command arguments. Fresh provider configuration directories reduce accidental cross-session configuration reuse; only the selected provider key is passed explicitly. Codex uses workspace-write, Claude uses dontAsk with an explicit small tool allowlist and strict MCP config; no permission bypass or unrestricted sandbox flags. Provider stdout/stderr are discarded; private provider caches may contain sensitive data. A shared OS account can still read files or process state; run only trusted tasks on a disposable private runner with restricted, short-lived keys and spending limits. Never upload raw logs or the run directory.
+
+## Offline verification
+```sh
+python -m pip install '.[mcp]'
+python -m unittest discover -s tests -v
+```
+The actual SDK stdio test launches a separate server process. Cooperative subprocess tests check fixed views, report buffering, duplicate requests, failure handling, and peer exchange. They do not prove the vendor clients will invoke tools or obey prompts.
+
+## Live trial (explicitly opt in)
+Use an authorized private Linux execution environment with Git, Python 3.11+, both official CLI binaries, and Concord installed into a virtual environment with the MCP extra. Isolated Python (-I) ignores user-site packages; use the virtual environment interpreter for the supervisor and MCP server. A GitHub Codespace on the reviewed feature branch is an option if a suitable private runner is unavailable; provision secrets in the platform secret store, not chat, manifests, workflow YAML, or Git. The caller must authorize potential API charges and data transmission. The trial runs four model commands with bounded per-command timeouts and no automatic retries; timeout is not a token/cost cap.
+
+Supply CODEX_API_KEY and ANTHROPIC_API_KEY through the trusted environment. Review the exact branch revision and official binaries first. Run:
+```sh
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install '.[mcp]'
+python -m examples.live_provider_trial --root /tmp/concord-live-trial-new --execute
+```
+Optional --codex-model and --claude-model select documented model identifiers. The runner generates independent inert decision values, runs both providers in parallel, observes tool reads, verifies peer acknowledgements at the next synchronized checkpoint, validates actual scoped file content and commit histories, and asserts source main is unchanged. Only minimal summary evidence is printed. Retain private failure evidence and report the reason; do not rerun automatically.
+
+**Acceptance:** actual authenticated provider command intervals overlap; both peer values are exchanged through MCP and correctly written to their assigned files; both candidates pass scope checks; source repository remains unchanged. Record exact tested revision, CLI versions, model selections, minimal verified summary, costs if available and limitations. A successful trial is feasibility evidence, not an integration, benchmark or usability claim.
+
+## Sources consulted
+- https://learn.chatgpt.com/docs/non-interactive-mode
+- https://learn.chatgpt.com/docs/extend/mcp
+- https://learn.chatgpt.com/docs/config-file/config-reference
+- https://learn.chatgpt.com/docs/config-file/environment-variables
+- https://code.claude.com/docs/en/cli-reference
+- https://code.claude.com/docs/en/mcp
+- https://github.com/modelcontextprotocol/python-sdk/releases
+
+## HCI traceability
+Clear reviewed plans, separate charge approval, visible waiting state, fixed revision and pagination, explicit unverified reports, actionable failure feedback, preserved recovery data. No accessibility conformance or formative usability study yet. A new provider configuration or permission change must be reviewed.
