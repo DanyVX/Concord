@@ -80,6 +80,11 @@ class Checkpoint:
             db.execute("INSERT INTO reports(request_id,kind,message) VALUES (?,?,?)", (request_id, kind, message))
             return {"buffered": True, "duplicate": False, "trust": "unverified_agent_report"}
 
+    def discard(self):
+        """Close a failed checkpoint without publishing or deleting its evidence."""
+        with self.transaction(write=True) as db:
+            db.execute("UPDATE meta SET sealed=1 WHERE id=1")
+
     def seal(self):
         """Supervisor only: read an immutable outbox and prevent further writes."""
         with self.transaction(write=True) as db:
