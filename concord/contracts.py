@@ -61,7 +61,9 @@ def verify_pins(repo, commit, entries):
 
 def save_run(root, manager, plan):
     """No worker command, prompt or credential is persisted in this descriptor."""
-    data = {"repository": str(manager.repository), "run_id": manager.run_id,
+    ref = _git(manager.repository, "symbolic-ref", "--quiet", "HEAD", allowed=(0, 1))
+    source_ref = ref.stdout.decode("utf-8").strip() if ref.returncode == 0 else None
+    data = {"repository": str(manager.repository), "run_id": manager.run_id, "source_ref": source_ref,
             "base": manager.base_sha, "contracts": pins(manager.repository, manager.base_sha, plan.get("contracts", [])),
             "checks": pins(manager.repository, manager.base_sha, plan.get("checks", []))}
     path = Path(root) / "run.json"
