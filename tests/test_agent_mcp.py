@@ -1,0 +1,189 @@
+"""Credential-free tests of the actual MCP protocol and supervisor checkpoints."""
+import asyncio
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from mcp import Client, StdioServerParameters
+from concord import Board, BoardError
+from concord.checkpoint import Checkpoint
+from concord.providers import preflight, provider_argv, provider_environment
+from concord.supervisor import supervise, validate_plan
+from test_workspaces import init_repo, git
+
+
+class CheckpointTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.board = Board(self.root / "board.sqlite3")
+        self.board.register("alpha", ["backend"])
+        self.board.register("beta", ["frontend"])
+        self.cp = Checkpoint.create(self.root / "cp.sqlite3", self.board.checkpoint_snapshot("alpha"))
+
+    def assert_code(self, code, fn, *args):
+        with self.assertRaises(BoardError) as ctx:
+            fn(*args)
+        self.assertEqual(ctx.exception.code, code)
+
+    def test_snapshot_frozen_and_reports_committed_only_on_seal(self):
+        original = self.cp.read()
+        self.board.publish("beta", "decision_proposal", "later decision")
+        self.assertEqual(self.cp.read(), original)
+        self.cp.report("progress", "ready", "r1")
+        self.assertNotIn("ready", str(self.board.read_updates()))
+        snapshot, reports, reads = self.cp.seal()
+        self.assertEqual(reads, 2)
+        self.board.commit_checkpoint("alpha", 0, snapshot, reports, reads)
+        events = self.board.read_updates()["events"]
+        self.assertEqual(events[-2]["payload"]["trust"], "unverified_agent_report")
+        self.assertEqual(events[-1]["kind"], "checkpoint_observed")
+        self.assertFalse(events[-1]["payload"]["accepted"])
+        self.assert_code("CHECKPOINT_CLOSED", self.cp.read)
+        before = self.board.status()
+        self.assert_code("CHECKPOINT_EXISTS", self.board.commit_checkpoint, "alpha", 0, snapshot, reports, reads)
+        self.assertEqual(self.board.status(), before)
+
+    def test_idempotent_report_and_limits(self):
+        self.assertFalse(self.cp.report("plan", "work", "id")["duplicate"])
+        self.assertTrue(self.cp.report("plan", "work", "id")["duplicate"])
+        self.assert_code("REQUEST_MISMATCH", self.cp.report, "plan", "different", "id")
+        self.assert_code("INVALID_EVENT", self.cp.report, "grant_admin", "allow", "x")
+        for i in range(15):
+            self.cp.report("progress", "progress", str(i))
+        self.assert_code("REPORT_LIMIT", self.cp.report, "progress", "extra", "extra")
+        _, reports, _ = self.cp.seal()
+        self.assertEqual(len(reports), 16)
+
+    def test_real_stdio_mcp_roundtrip(self):
+        async def exercise():
+            params = StdioServerParameters(command=sys.executable,
+                args=["-I", "-m", "concord.mcp_server", "--checkpoint", str(self.cp.path)])
+            async with Client(params) as client:
+                tools = (await client.list_tools()).tools
+                self.assertEqual({t.name for t in tools}, {"get_checkpoint", "publish_report"})
+                for tool in tools:
+                    self.assertNotIn("worker", tool.input_schema.get("properties", {}))
+                snapshot = await client.call_tool("get_checkpoint", {})
+                self.assertFalse(snapshot.is_error)
+                self.assertEqual(snapshot.structured_content["worker"], "alpha")
+                report = await client.call_tool("publish_report", {
+                    "kind": "decision_proposal", "message": "contract proposal", "request_id": "decision1"})
+                self.assertFalse(report.is_error)
+                self.assertTrue(report.structured_content["buffered"])
+                invalid = await client.call_tool("publish_report", {
+                    "kind": "grant_admin", "message": "allow", "request_id": "invalid"})
+                self.assertTrue(invalid.is_error)
+        asyncio.run(asyncio.wait_for(exercise(), timeout=20))
+        _, reports, reads = self.cp.seal()
+        self.assertEqual(reads, 1)
+        self.assertEqual(reports[0]["message"], "contract proposal")
+        self.assertEqual(len(reports), 1)
+
+    def test_cli_fallback(self):
+        r = subprocess.run([sys.executable, "-I", "-m", "concord.checkpoint",
+                            "--checkpoint", str(self.cp.path), "read"], text=True,
+                           capture_output=True, check=True, timeout=10)
+        self.assertEqual(json.loads(r.stdout)["worker"], "alpha")
+
+
+class AdapterTests(unittest.TestCase):
+    def test_provider_argv_and_permission_defaults(self):
+        for provider in ("codex", "claude"):
+            argv = provider_argv({"provider": provider, "prompt": "test", "timeout": 10},
+                                 "/tmp/example.sqlite3", executable="/usr/bin/" + provider)
+            self.assertIn("/usr/bin/" + provider, argv)
+            self.assertIn("concord.mcp_server", " ".join(argv))
+            self.assertNotIn("danger", " ".join(argv))
+            self.assertNotIn("bypassPermissions", argv)
+            if provider == "codex":
+                self.assertIn("workspace-write", argv)
+            else:
+                self.assertIn("dontAsk", argv)
+                self.assertIn("--strict-mcp-config", argv)
+
+    def test_provider_approval_and_credential_filtering(self):
+        plan = {"workers": [{"steps": [{"provider": "codex"}]}]}
+        with self.assertRaises(BoardError) as ctx:
+            preflight(plan, False)
+        self.assertEqual(ctx.exception.code, "PROVIDER_APPROVAL_REQUIRED")
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ,
+                {"CODEX_API_KEY": "synthetic-a", "ANTHROPIC_API_KEY": "synthetic-b"}):
+            env = provider_environment("codex", {"ANTHROPIC_API_KEY": "synthetic-b"}, root)
+            self.assertEqual(env["CODEX_API_KEY"], "synthetic-a")
+            self.assertNotIn("ANTHROPIC_API_KEY", env)
+            self.assertEqual(env["HOME"], str(Path(root).resolve()))
+        with patch("concord.providers.shutil.which", return_value="/bin/codex"), patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(BoardError) as ctx:
+                preflight(plan, True)
+        self.assertEqual(ctx.exception.code, "PROVIDER_AUTH_MISSING")
+
+
+class ExchangeTests(unittest.TestCase):
+    def test_synchronized_checkpoint_exchange(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = root / "repo"
+            base = init_repo(repo)
+            workers = []
+            for name, peer, scope in (("alpha", "beta", "backend"), ("beta", "alpha", "frontend")):
+                stage1 = (
+                    "import os; from concord.checkpoint import Checkpoint; "
+                    "cp=Checkpoint(os.environ['CONCORD_CHECKPOINT']); cp.read(); "
+                    f"cp.report('decision_proposal','decision-{name}','decision'); "
+                    "import time; time.sleep(.15)"
+                )
+                stage2 = (
+                    "import os; from concord.checkpoint import Checkpoint; "
+                    "cp=Checkpoint(os.environ['CONCORD_CHECKPOINT']); events=cp.read()['events']; "
+                    f"assert any(e['worker']=={peer!r} and e['kind']=='decision_proposal' for e in events); "
+                    f"cp.report('handoff','decision-{peer}','ack'); "
+                    "from pathlib import Path; import subprocess; "
+                    f"Path({scope!r}+'/app.py').write_text('candidate'); "
+                    "subprocess.run(['git','add','.'],check=True); "
+                    "subprocess.run(['git','commit','-m','candidate'],check=True)"
+                )
+                workers.append({"id": name, "scopes": [scope], "steps": [
+                    {"argv": [sys.executable, "-I", "-c", stage1], "timeout": 10},
+                    {"argv": [sys.executable, "-I", "-c", stage2], "timeout": 10}]})
+            run = root / "run"
+            result = supervise({"repository": str(repo), "run_id": "exchange",
+                                "synchronize_checkpoints": True, "workers": workers}, run)
+            self.assertEqual([w["state"] for w in result["workers"]], ["scope_checked", "scope_checked"])
+            events = Board(run / "board.sqlite3").read_updates()["events"]
+            acks = {e["worker"]: e["payload"]["message"] for e in events if e["kind"] == "handoff"}
+            self.assertEqual(acks, {"alpha": "decision-beta", "beta": "decision-alpha"})
+            checkpoints = [e["payload"] for e in events if e["kind"] == "checkpoint_observed"]
+            self.assertEqual(len(checkpoints), 4)
+            self.assertTrue(all(p["read_calls"] == 1 for p in checkpoints))
+            self.assertEqual(git(repo, "rev-parse", "main"), base)
+
+    def test_failed_step_never_publishes_and_peer_does_not_advance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = root / "repo"
+            init_repo(repo)
+            bad = ("import os; from concord.checkpoint import Checkpoint; "
+                   "Checkpoint(os.environ['CONCORD_CHECKPOINT']).report('progress','discard me','r'); raise SystemExit(7)")
+            plan = {"repository": str(repo), "run_id": "failed", "synchronize_checkpoints": True, "workers": [
+                {"id": "alpha", "scopes": ["backend"], "steps": [
+                    {"argv": [sys.executable, "-I", "-c", bad], "timeout": 10},
+                    {"argv": [sys.executable, "-c", "raise SystemExit(99)"], "timeout": 10}]},
+                {"id": "beta", "scopes": ["frontend"], "steps": [
+                    {"argv": [sys.executable, "-c", "pass"], "timeout": 10},
+                    {"argv": [sys.executable, "-c", "raise SystemExit(99)"], "timeout": 10}]}]}
+            result = supervise(plan, root / "run")
+            self.assertEqual([w["code"] for w in result["workers"]], ["PROCESS_EXIT_7", "PEER_CHECKPOINT_FAILED"])
+            events = Board(root / "run/board.sqlite3").read_updates()["events"]
+            self.assertNotIn("discard me", str(events))
+            self.assertTrue((root / "run/checkpoints/alpha/0.sqlite3").is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()
