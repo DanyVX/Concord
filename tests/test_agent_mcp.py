@@ -260,7 +260,13 @@ class ExchangeTests(unittest.TestCase):
             self.assertEqual([w["code"] for w in result["workers"]], ["PROCESS_EXIT_7", "PEER_CHECKPOINT_FAILED"])
             events = Board(root / "run/board.sqlite3").read_updates()["events"]
             self.assertNotIn("discard me", str(events))
-            self.assertTrue((root / "run/checkpoints/alpha/0.sqlite3").is_file())
+            path = root / "run/checkpoints/alpha/0.sqlite3"
+            self.assertTrue(path.is_file())
+            with self.assertRaises(BoardError) as ctx:
+                Checkpoint(path).report("progress", "late report", "late")
+            self.assertEqual(ctx.exception.code, "CHECKPOINT_CLOSED")
+            with Checkpoint(path).transaction() as db:
+                self.assertEqual(db.execute("SELECT message FROM reports").fetchone()[0], "discard me")
 
 
 if __name__ == "__main__":
