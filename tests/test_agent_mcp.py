@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from mcp import Client, StdioServerParameters
+from mcp.client.stdio import stdio_client
 from concord import Board, BoardError
 from concord.checkpoint import Checkpoint
 from concord.providers import preflight, provider_argv, provider_environment
@@ -66,7 +67,7 @@ class CheckpointTests(unittest.TestCase):
         async def exercise():
             params = StdioServerParameters(command=sys.executable,
                 args=["-I", "-m", "concord.mcp_server", "--checkpoint", str(self.cp.path)])
-            async with Client(params) as client:
+            async with Client(stdio_client(params)) as client:
                 tools = (await client.list_tools()).tools
                 self.assertEqual({t.name for t in tools}, {"get_checkpoint", "publish_report"})
                 for tool in tools:
