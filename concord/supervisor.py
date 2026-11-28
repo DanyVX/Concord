@@ -11,17 +11,23 @@ import time
 
 from .board import Board, BoardError, scopes_for, overlaps
 from .workspaces import WorkspaceManager, _identifier
+from .checkpoint import Checkpoint
+from .providers import preflight, provider_argv, provider_environment, validate_provider_step
 
 TERMINAL = {"scope_checked", "failed", "stopped", "timed_out", "recovery_required"}
 ENV_KEYS = {"PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR"}
 
 
 def validate_plan(plan):
-    if not isinstance(plan, dict) or set(plan) != {"repository", "run_id", "workers"}:
+    if not isinstance(plan, dict) or set(plan) not in (
+            {"repository", "run_id", "workers"},
+            {"repository", "run_id", "workers", "synchronize_checkpoints"}):
         raise BoardError("INVALID_PLAN", "Provide repository, run_id and two workers.")
     if not isinstance(plan["repository"], str) or not plan["repository"]:
         raise BoardError("INVALID_PLAN", "Provide a repository path.")
     _identifier(plan["run_id"])
+    if type(plan.get("synchronize_checkpoints", False)) is not bool:
+        raise BoardError("INVALID_PLAN", "synchronize_checkpoints must be true or false.")
     workers = plan["workers"]
     if not isinstance(workers, list) or len(workers) != 2:
         raise BoardError("INVALID_PLAN", "Exactly two workers are supported.")
@@ -40,13 +46,19 @@ def validate_plan(plan):
         if not isinstance(w["steps"], list) or not 1 <= len(w["steps"]) <= 32:
             raise BoardError("INVALID_PLAN", "Provide 1 to 32 checkpoint steps per worker.")
         for step in w["steps"]:
-            if not isinstance(step, dict) or set(step) != {"argv", "timeout"}:
-                raise BoardError("INVALID_PLAN", "Each step needs argv and timeout in seconds.")
-            argv, timeout = step["argv"], step["timeout"]
-            if (not isinstance(argv, list) or not 1 <= len(argv) <= 128
-                    or any(not isinstance(a, str) or not a or "\0" in a or len(a) > 16000 for a in argv)
-                    or type(timeout) is not int or not 1 <= timeout <= 3600):
-                raise BoardError("INVALID_PLAN", "Use a nonempty argument array and a timeout of 1–3600 seconds.")
+            if not isinstance(step, dict) or type(step.get("timeout")) is not int or not 1 <= step["timeout"] <= 3600:
+                raise BoardError("INVALID_PLAN", "Each step needs a timeout of 1–3600 seconds.")
+            if "provider" in step:
+                validate_provider_step(step)
+            else:
+                if set(step) != {"argv", "timeout"}:
+                    raise BoardError("INVALID_PLAN", "Each command step needs argv and timeout.")
+                argv = step["argv"]
+                if (not isinstance(argv, list) or not 1 <= len(argv) <= 128
+                        or any(not isinstance(a, str) or not a or "\0" in a or len(a) > 16000 for a in argv)):
+                    raise BoardError("INVALID_PLAN", "Use a nonempty argument array.")
+    if plan.get("synchronize_checkpoints") and len({len(w["steps"]) for w in workers}) != 1:
+        raise BoardError("INVALID_PLAN", "Synchronized workers need equal numbers of steps.")
     return plan
 
 
@@ -176,9 +188,10 @@ def _end_group(p):
     return not lingering
 
 
-def supervise(plan, root):
+def supervise(plan, root, *, allow_provider=False):
     """Execute a trusted plan once. Stage exit is the only pause checkpoint."""
     validate_plan(plan)
+    preflight(plan, allow_provider)
     root = Path(root).resolve()
     manager = WorkspaceManager(plan["repository"], root / "worktrees", plan["run_id"])
     if root == manager.repository or root in manager.repository.parents or manager.repository in root.parents:
@@ -193,13 +206,15 @@ def supervise(plan, root):
         state.initialize(plan["workers"], manager.base_sha)
         board = Board(root / "board.sqlite3")
         live, index, totals, tokens, done, workspaces = {}, {}, {}, {}, set(), {}
+        checkpoints, cursors = {}, {}
+        run_start = time.monotonic()
         try:
             for w in plan["workers"]:
                 n = w["id"]
                 board.register(n, w["scopes"])
                 tokens[n] = [g["token"] for g in board.claim(n, w["scopes"])]
                 workspaces[n] = manager.create(n)
-                index[n], totals[n] = 0, 0.0
+                index[n], totals[n], cursors[n] = 0, 0.0, 0
             state.run_state("running")
             while len(done) < len(plan["workers"]):
                 intent = state.intent()
@@ -227,6 +242,12 @@ def supervise(plan, root):
                         elif p.returncode:
                             result, code = "failed", "PROCESS_EXIT_" + str(p.returncode)
                         else:
+                            snapshot, reports, reads = checkpoints[n].seal()
+                            board.commit_checkpoint(n, i, snapshot, reports, reads,
+                                timing={"started": t0 - run_start, "ended": time.monotonic() - run_start},
+                                provider=w["steps"][i].get("provider"))
+                            if reads:
+                                cursors[n] = snapshot["cursor"]
                             index[n] += 1
                             state.worker(n, "checkpoint", index[n], elapsed=totals[n])
                             continue
@@ -238,6 +259,12 @@ def supervise(plan, root):
                         done.add(n)
                     elif intent == "pause":
                         state.worker(n, "paused", i, elapsed=totals[n])
+                    elif plan.get("synchronize_checkpoints") and any(j < i for other, j in index.items() if other != n):
+                        if any(other in done and j < i for other, j in index.items() if other != n):
+                            state.worker(n, "failed", i, code="PEER_CHECKPOINT_FAILED", elapsed=totals[n])
+                            done.add(n)
+                        else:
+                            state.worker(n, "waiting_for_peer", i, elapsed=totals[n])
                     elif i == len(w["steps"]):
                         try:
                             submission = manager.submit(board, n, tokens[n])
@@ -254,8 +281,16 @@ def supervise(plan, root):
                         step = w["steps"][i]
                         env = {k: v for k, v in os.environ.items() if k in ENV_KEYS}
                         env["GIT_TERMINAL_PROMPT"] = "0"
+                        cp = Checkpoint.create(root / "checkpoints" / n / (str(i) + ".sqlite3"),
+                                               board.checkpoint_snapshot(n, cursors[n]))
+                        checkpoints[n] = cp
+                        env["CONCORD_CHECKPOINT"] = str(cp.path)
+                        argv = step.get("argv")
+                        if "provider" in step:
+                            argv = provider_argv(step, cp.path)
+                            env = provider_environment(step["provider"], env, root / "provider-home" / n / step["provider"])
                         try:
-                            p = subprocess.Popen(step["argv"], cwd=workspaces[n].path, env=env,
+                            p = subprocess.Popen(argv, cwd=workspaces[n].path, env=env,
                                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                                  stderr=subprocess.DEVNULL, start_new_session=True)
                         except OSError:
