@@ -12,6 +12,7 @@ import time
 from .board import Board, BoardError, scopes_for, overlaps
 from .workspaces import WorkspaceManager, _identifier
 from .checkpoint import Checkpoint
+from .contracts import validate_specs, save_run
 from .providers import preflight, provider_argv, provider_environment, validate_provider_step
 
 TERMINAL = {"scope_checked", "failed", "stopped", "timed_out", "recovery_required"}
@@ -19,9 +20,8 @@ ENV_KEYS = {"PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR"}
 
 
 def validate_plan(plan):
-    if not isinstance(plan, dict) or set(plan) not in (
-            {"repository", "run_id", "workers"},
-            {"repository", "run_id", "workers", "synchronize_checkpoints"}):
+    if (not isinstance(plan, dict) or not {"repository", "run_id", "workers"} <= set(plan)
+            or set(plan) - {"repository", "run_id", "workers", "synchronize_checkpoints", "contracts", "checks"}):
         raise BoardError("INVALID_PLAN", "Provide repository, run_id and two workers.")
     if not isinstance(plan["repository"], str) or not plan["repository"]:
         raise BoardError("INVALID_PLAN", "Provide a repository path.")
@@ -59,6 +59,7 @@ def validate_plan(plan):
                     raise BoardError("INVALID_PLAN", "Use a nonempty argument array.")
     if plan.get("synchronize_checkpoints") and len({len(w["steps"]) for w in workers}) != 1:
         raise BoardError("INVALID_PLAN", "Synchronized workers need equal numbers of steps.")
+    validate_specs(plan.get("contracts", []), plan.get("checks", []), assigned)
     return plan
 
 
@@ -203,6 +204,7 @@ def supervise(plan, root, *, allow_provider=False):
     state = RunState(root)
     with (root / "supervisor.lock").open("xb") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        save_run(root, manager, plan)
         state.initialize(plan["workers"], manager.base_sha)
         board = Board(root / "board.sqlite3")
         live, index, totals, tokens, done, workspaces = {}, {}, {}, {}, set(), {}
