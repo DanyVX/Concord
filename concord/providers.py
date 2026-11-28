@@ -48,7 +48,7 @@ def provider_environment(provider, base, private_root):
     """Pass only the selected provider's credential, not peer credentials."""
     private_root = Path(private_root).resolve()
     private_root.mkdir(mode=0o700, parents=True, exist_ok=True)
-    env = dict(base)
+    env = {k: v for k, v in base.items() if k not in CREDENTIAL.values()}
     # Use fresh provider configuration, not shared home profiles/MCP settings.
     env["HOME"] = str(private_root)
     env["XDG_CONFIG_HOME"] = str(private_root / "config")
