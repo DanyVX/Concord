@@ -1,6 +1,7 @@
 """One SQLite board per run. Trusted supervisor API, not an agent sandbox."""
 from contextlib import contextmanager
 import json
+import math
 from pathlib import Path
 import re
 import sqlite3
@@ -263,7 +264,7 @@ class Board:
                         "SELECT token, worker, scope FROM reservations WHERE active=1 ORDER BY token")],
                     "trust": "mixed_observed_state_and_untrusted_reports"}
 
-    def commit_checkpoint(self, worker, number, snapshot, reports, read_count):
+    def commit_checkpoint(self, worker, number, snapshot, reports, read_count, *, timing=None, provider=None):
         """Trusted supervisor: flush a sealed checkpoint exactly once after successful exit."""
         if type(number) is not int or not 0 <= number < 32 or type(read_count) is not int or read_count < 0:
             raise BoardError("INVALID_CHECKPOINT", "Invalid checkpoint metadata.")
@@ -275,13 +276,19 @@ class Board:
             raise BoardError("INVALID_CHECKPOINT", "Checkpoint contains too many reports.")
         for report in reports:
             if (not isinstance(report, dict) or set(report) != {"kind", "message", "request_id"}
-                    or report["kind"] not in REPORT_TYPES or not isinstance(report["message"], str)
+                    or not isinstance(report["kind"], str) or report["kind"] not in REPORT_TYPES or not isinstance(report["message"], str)
                     or not report["message"].strip() or len(report["message"]) > 2000
                     or not isinstance(report["request_id"], str)
                     or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", report["request_id"])):
                 raise BoardError("INVALID_EVENT", "Invalid buffered report.")
         if len({r["request_id"] for r in reports}) != len(reports):
             raise BoardError("INVALID_EVENT", "Duplicate buffered report IDs.")
+        if timing is not None and (not isinstance(timing, dict) or set(timing) != {"started", "ended"}
+                or any(type(v) not in (int, float) or not math.isfinite(v) for v in timing.values())
+                or not 0 <= timing["started"] <= timing["ended"]):
+            raise BoardError("INVALID_CHECKPOINT", "Invalid observed timing.")
+        if provider not in (None, "codex", "claude"):
+            raise BoardError("INVALID_PROVIDER", "Unknown provider.")
         with self._transaction(write=True) as db:
             self._worker(db, worker)
             # Checkpoint IDs are unique per worker within this board/run.
@@ -304,5 +311,6 @@ class Board:
                 "checkpoint": number, "snapshot_after": snapshot["after"],
                 "snapshot_cursor": snapshot["cursor"], "snapshot_revision": snapshot["revision"],
                 "read_calls": read_count, "reports": len(reports),
+                "timing": timing, "provider": provider,
                 "trust": "observed_checkpoint", "accepted": False,
             })
