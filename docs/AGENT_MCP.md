@@ -22,10 +22,12 @@ python -m unittest discover -s tests -v
 The actual SDK stdio test launches a separate server process. Cooperative subprocess tests check fixed views, report buffering, duplicate requests, failure handling, and peer exchange. They do not prove the vendor clients will invoke tools or obey prompts.
 
 ## Live trial (explicitly opt in)
-Use an authorized private Linux execution environment with Git, Python 3.11+, both official CLI binaries, and installed Concord with the MCP extra. A GitHub Codespace on the reviewed feature branch is an option if a suitable private runner is unavailable; provision secrets in the platform secret store, not chat, manifests, workflow YAML, or Git. The caller must authorize potential API charges and data transmission. The trial runs four model commands with bounded per-command timeouts and no automatic retries; timeout is not a token/cost cap.
+Use an authorized private Linux execution environment with Git, Python 3.11+, both official CLI binaries, and Concord installed into a virtual environment with the MCP extra. Isolated Python (-I) ignores user-site packages; use the virtual environment interpreter for the supervisor and MCP server. A GitHub Codespace on the reviewed feature branch is an option if a suitable private runner is unavailable; provision secrets in the platform secret store, not chat, manifests, workflow YAML, or Git. The caller must authorize potential API charges and data transmission. The trial runs four model commands with bounded per-command timeouts and no automatic retries; timeout is not a token/cost cap.
 
 Supply CODEX_API_KEY and ANTHROPIC_API_KEY through the trusted environment. Review the exact branch revision and official binaries first. Run:
 ```sh
+python -m venv .venv
+. .venv/bin/activate
 python -m pip install '.[mcp]'
 python -m examples.live_provider_trial --root /tmp/concord-live-trial-new --execute
 ```
