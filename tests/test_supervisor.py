@@ -20,7 +20,7 @@ class SupervisorTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.repo = self.root / "source"
         self.base = init_repo(self.repo)
-        self.run = self.root / "run"
+        self.run_dir = self.root / "run"
         self.manifest = self.root / "plan.json"
         self.procs = []
         self.addCleanup(self.cleanup_procs)
@@ -70,19 +70,19 @@ class SupervisorTests(unittest.TestCase):
 
     def start(self):
         p = subprocess.Popen([sys.executable, "-m", "concord", "run", str(self.manifest),
-                              "--run-dir", str(self.run), "--approve", "--json"],
+                              "--run-dir", str(self.run_dir), "--approve", "--json"],
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.procs.append(p)
         return p
 
     def status(self):
-        return json.loads(self.cli("status", self.run, "--json").stdout)
+        return json.loads(self.cli("status", self.run_dir, "--json").stdout)
 
     def wait_for(self, predicate, timeout=12):
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            if (self.run / "runtime.sqlite3").exists():
-                r = self.cli("status", self.run, "--json", check=False)
+            if (self.run_dir / "runtime.sqlite3").exists():
+                r = self.cli("status", self.run_dir, "--json", check=False)
                 if r.returncode == 0:
                     data = json.loads(r.stdout)
                     if predicate(data):
@@ -109,37 +109,37 @@ class SupervisorTests(unittest.TestCase):
         while not all((self.root / n).exists() for n in ("alpha", "beta")):
             self.assertLess(time.monotonic(), deadline)
             time.sleep(.03)
-        self.cli("pause", self.run)
+        self.cli("pause", self.run_dir)
         s = self.status()
         self.assertEqual(s["run"]["state"], "pause_requested")
         (self.root / "gate").touch()
         s = self.wait_for(lambda s: s["run"]["state"] == "paused")
         self.assertEqual([w["step"] for w in s["workers"]], [1, 1])
-        self.assertEqual(git(self.run / "worktrees/alpha", "rev-parse", "HEAD"), self.base)
-        self.cli("resume", self.run)
+        self.assertEqual(git(self.run_dir / "worktrees/alpha", "rev-parse", "HEAD"), self.base)
+        self.cli("resume", self.run_dir)
         result = self.finish(p)
         self.assertTrue(all(w["state"] == "scope_checked" for w in result["workers"]))
         self.assertFalse(result["accepted"])
         self.assert_main()
-        self.assertEqual(len(Board(self.run / "board.sqlite3").status()["reservations"]), 2)
+        self.assertEqual(len(Board(self.run_dir / "board.sqlite3").status()["reservations"]), 2)
 
     def test_stop_preserves_uncommitted_work_and_reservations(self):
         self.plan([self.step("from pathlib import Path; import time; Path('backend/keep.txt').write_text('keep'); time.sleep(30)", 60)],
                   [self.step("import time; time.sleep(30)", 60)])
         p = self.start()
         self.wait_for(lambda s: all(w["state"] == "running" for w in s["workers"]))
-        marker = self.run / "worktrees/alpha/backend/keep.txt"
+        marker = self.run_dir / "worktrees/alpha/backend/keep.txt"
         deadline = time.monotonic() + 5
         while not marker.exists():
             self.assertLess(time.monotonic(), deadline)
             time.sleep(.02)
-        self.cli("stop", self.run)
+        self.cli("stop", self.run_dir)
         result = self.finish(p, 1)
         self.assertTrue(all(w["state"] == "stopped" for w in result["workers"]))
         self.assertEqual(marker.read_text(), "keep")
-        self.assertEqual(len(Board(self.run / "board.sqlite3").status()["reservations"]), 2)
+        self.assertEqual(len(Board(self.run_dir / "board.sqlite3").status()["reservations"]), 2)
         self.assert_main()
-        closed = self.cli("resume", self.run, "--json", check=False)
+        closed = self.cli("resume", self.run_dir, "--json", check=False)
         self.assertEqual(json.loads(closed.stderr)["error"], "RUN_CLOSED")
 
     def test_timeout_and_process_crash(self):
@@ -148,7 +148,7 @@ class SupervisorTests(unittest.TestCase):
         result = self.finish(self.start(), 1)
         self.assertEqual([w["state"] for w in result["workers"]], ["timed_out", "failed"])
         self.assertEqual([w["code"] for w in result["workers"]], ["STEP_TIMEOUT", "PROCESS_EXIT_7"])
-        self.assertEqual(len(Board(self.run / "board.sqlite3").status()["reservations"]), 2)
+        self.assertEqual(len(Board(self.run_dir / "board.sqlite3").status()["reservations"]), 2)
         self.assert_main()
 
     def test_supervisor_loss_requires_recovery_no_takeover(self):
@@ -156,17 +156,17 @@ class SupervisorTests(unittest.TestCase):
                   [self.barrier("beta"), self.commit("frontend")])
         p = self.start()
         self.wait_for(lambda s: all(w["state"] == "running" for w in s["workers"]))
-        self.cli("pause", self.run)
+        self.cli("pause", self.run_dir)
         (self.root / "gate").touch()
         self.wait_for(lambda s: s["run"]["state"] == "paused")
         p.kill()
         p.communicate(timeout=5)
-        result = json.loads(self.cli("recover", self.run, "--json").stdout)
+        result = json.loads(self.cli("recover", self.run_dir, "--json").stdout)
         self.assertEqual(result["run"]["state"], "recovery_required")
         self.assertFalse(result["supervisor_active"])
         self.assertEqual([w["state"] for w in result["workers"]], ["unknown", "unknown"])
-        self.assertEqual(len(Board(self.run / "board.sqlite3").status()["reservations"]), 2)
-        self.assertEqual(json.loads(self.cli("run", self.manifest, "--run-dir", self.run,
+        self.assertEqual(len(Board(self.run_dir / "board.sqlite3").status()["reservations"]), 2)
+        self.assertEqual(json.loads(self.cli("run", self.manifest, "--run-dir", self.run_dir,
                             "--approve", "--json", check=False).stderr)["error"], "RUN_EXISTS")
         self.assert_main()
 
@@ -180,12 +180,12 @@ class SupervisorTests(unittest.TestCase):
     def test_preflight_and_explicit_approval(self):
         data = self.plan([self.commit("backend")], [self.commit("frontend")])
         self.assertIn("Valid plan shape", self.cli("plan", self.manifest).stdout)
-        self.assertNotEqual(self.cli("run", self.manifest, "--run-dir", self.run, check=False).returncode, 0)
+        self.assertNotEqual(self.cli("run", self.manifest, "--run-dir", self.run_dir, check=False).returncode, 0)
         data["workers"][1]["scopes"] = ["backend/app.py"]
         self.manifest.write_text(json.dumps(data))
-        result = self.cli("run", self.manifest, "--run-dir", self.run, "--approve", "--json", check=False)
+        result = self.cli("run", self.manifest, "--run-dir", self.run_dir, "--approve", "--json", check=False)
         self.assertEqual(json.loads(result.stderr)["error"], "CLAIM_CONFLICT")
-        self.assertFalse(self.run.exists())
+        self.assertFalse(self.run_dir.exists())
 
     def test_environment_secrets_not_inherited(self):
         key = "CONCORD_TEST_SECRET"
