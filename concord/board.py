@@ -140,11 +140,12 @@ class Board:
             self._worker(db, worker)
             allowed = [r[0] for r in db.execute("SELECT scope FROM allowed WHERE worker=?", (worker,))]
             active = list(db.execute("SELECT token, worker, scope FROM reservations WHERE active=1"))
-            if any(row["worker"] == worker for row in active):
-                raise BoardError("ACTIVE_BATCH", "Finish the current scope or release all reservations at a safe checkpoint before requesting a new batch.")
             for path in paths:
                 if not any(contains(p, path) for p in allowed):
                     raise BoardError("SCOPE_VIOLATION", f"{path} is outside assigned scope. Ask the supervisor to revise the plan.")
+            if any(row["worker"] == worker for row in active):
+                raise BoardError("ACTIVE_BATCH", "Finish the current scope or release all reservations at a safe checkpoint before requesting a new batch.")
+            for path in paths:
                 for row in active:
                     if overlaps(path, row["scope"]):
                         raise BoardError("CLAIM_CONFLICT", f"{path} overlaps {row['scope']} held by {row['worker']}. Wait or choose another scope.")
