@@ -1,0 +1,34 @@
+# Phase 3 — supervised workers and CLI
+
+The Linux/POSIX supervisor executes exactly two trusted, cooperative worker plans in separate Git worktrees. Every step is an argv array, executed without a shell by Concord; only use commands you trust. A successful command exit is a checkpoint, not an AI completion or correctness claim. The supervisor checks the final candidate against current ownership before marking it scope_checked. Nothing is merged or accepted.
+
+## Commands
+
+- python -m concord plan plan.json — validate manifest shape and review commands and scopes.
+- python -m concord run plan.json --run-dir /absolute/separate/new-run --approve — start a foreground run.
+- python -m concord status /absolute/separate/new-run — observe run and worker states.
+- python -m concord pause /absolute/separate/new-run — request a pause after active commands finish.
+- python -m concord resume /absolute/separate/new-run — permit new steps.
+- python -m concord stop /absolute/separate/new-run — emergency stop; kills supervised process groups, may interrupt writes.
+- python -m concord recover /absolute/separate/new-run — inspect preserved work, never signal stale PIDs or relaunch.
+- Add --json for machine-readable output, including operational errors. Exit 0 means command success, not acceptance; run returns 1 if a worker failed/stopped, 2 for operational error, 130 for interrupt.
+
+Manifest example (replace the repository path and commands with trusted local commands; this example does not produce a commit):
+```json
+{"repository":"/tmp/disposable-repo","run_id":"trial1","workers":[{"id":"backend","scopes":["backend"],"steps":[{"argv":["python","-c","print('checkpoint')"],"timeout":10}]},{"id":"frontend","scopes":["frontend"],"steps":[{"argv":["python","-c","print('checkpoint')"],"timeout":10}]}]}
+```
+
+## Safety and HCI
+
+- Read-only status distinguishes pause_requested, paused, running, stop_requested, finished and recovery_required. Checkpoints count completed commands, not percent completion.
+- Stop is irreversible for this run. Resume applies only to a live supervisor and a non-stopping run. A failed or lost supervisor is not automatically restarted. No reservation is automatically released, including after success.
+- Worker elapsed values represent completed subprocess time, not wall-clock completion estimates. Output is intentionally discarded in Phase 3 to avoid leaking credentials in diagnostics; use preserved workspace files and structured exit codes for recovery.
+- Run directories are private by default. Environment variables are allowlisted, but HOME and OS account access remain shared. Do not treat this as filesystem, network or credential isolation. No provider credentials are passed by Phase 3.
+- Stop acts on owned process groups; descendants that create a new session or deliberately evade supervision are outside the guarantee. On supervisor SIGKILL, descendants may remain alive; inspect manually and confirm termination before reusing work. No automatic process signaling based on saved PIDs.
+- Pause is cooperative at command boundaries; an already-dispatched command is not interrupted. Stop is processed by the foreground supervisor, not an external PID killer. Paused runs retain ownership and require explicit resume or stop.
+- The runtime DB and board DB are distinct; status and submission records may differ after a crash. Preserve both and audit rather than assuming acceptance.
+- CLI text uses labels without color and includes help, review/approval, workspace paths, scopes, observed state and recovery advice. This is an author-side heuristic review, not a formal HCI or accessibility certification.
+
+## Verification
+
+Run python -m unittest discover -s tests -v. Tests execute the CLI in separate processes against real disposable Git repositories. A two-worker rendezvous proves overlapping execution; tests also cover pause/resume, stop, timeout, worker crash, supervisor loss, scope rejection, approval and environment filtering. CI requires Linux and Git and no model credentials.
