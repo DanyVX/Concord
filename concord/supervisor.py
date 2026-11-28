@@ -251,6 +251,7 @@ def supervise(plan, root, *, allow_provider=False):
                             index[n] += 1
                             state.worker(n, "checkpoint", index[n], elapsed=totals[n])
                             continue
+                        checkpoints[n].discard()
                         state.worker(n, result, i, code=code, elapsed=totals[n])
                         done.add(n)
                         continue
@@ -294,6 +295,7 @@ def supervise(plan, root, *, allow_provider=False):
                                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                                  stderr=subprocess.DEVNULL, start_new_session=True)
                         except OSError:
+                            cp.discard()
                             state.worker(n, "failed", i, code="LAUNCH_FAILED", elapsed=totals[n])
                             done.add(n)
                             continue
@@ -306,6 +308,11 @@ def supervise(plan, root, *, allow_provider=False):
                 try:
                     _end_group(p)
                 except (OSError, subprocess.SubprocessError):
+                    pass
+            for cp in checkpoints.values():
+                try:
+                    cp.discard()
+                except (OSError, sqlite3.Error, BoardError):
                     pass
             state.run_state("recovery_required")
             raise
