@@ -22,3 +22,8 @@ jobs:
 
       - name: Run coordination demonstration
         run: python -m examples.coordination_demo
+
+      - name: Verify Git availability
+        run: git --version
+      - name: Run workspace integrity demonstration
+        run: python -m examples.workspace_demo

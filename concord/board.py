@@ -209,3 +209,38 @@ class Board:
                     "SELECT token, worker, scope FROM reservations WHERE active=1 ORDER BY token"
                 )],
             }
+
+    def record_submission(self, worker, tokens, base_sha, commit_sha, changed_paths):
+        """Trusted supervisor only: atomically validate ownership and record an audit.
+
+        This is evidence of a scope check, not integration or test acceptance.
+        Git inspection must occur in a quiescent workspace before this call.
+        """
+        if not isinstance(tokens, (list, tuple)) or not 1 <= len(tokens) <= 64 or any(
+            type(t) is not int or not 1 <= t <= 2**63 - 1 for t in tokens
+        ) or len(set(tokens)) != len(tokens):
+            raise BoardError("INVALID_TOKEN", "Provide each active reservation token exactly once.")
+        if not all(isinstance(s, str) and re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", s)
+                   for s in (base_sha, commit_sha)) or base_sha == commit_sha:
+            raise BoardError("INVALID_COMMIT", "Provide distinct immutable base and candidate commit IDs.")
+        if not isinstance(changed_paths, (list, tuple)) or not 1 <= len(changed_paths) <= 4096:
+            raise BoardError("INVALID_DIFF", "Submission must contain 1 to 4096 distinct changed paths.")
+        paths = sorted(set(changed_paths)) if all(isinstance(p, str) for p in changed_paths) else []
+        if not paths:
+            raise BoardError("INVALID_DIFF", "Submission paths must be strings.")
+        normalized = [(p, normalize(p)) for p in paths]
+        with self._transaction(write=True) as db:
+            self._worker(db, worker)
+            active = list(db.execute(
+                "SELECT token, scope FROM reservations WHERE worker=? AND active=1", (worker,)
+            ))
+            if set(tokens) != {r["token"] for r in active}:
+                raise BoardError("STALE_FENCE", "Reservations have changed. Refresh ownership before submitting; work is preserved.")
+            for original, path in normalized:
+                if not any(contains(r["scope"], path) for r in active):
+                    raise BoardError("SCOPE_VIOLATION", f"{original!r} is outside current reservations. Review the diff or request a new approved batch.")
+            return self._event(db, worker, "submission_scope_checked", {
+                "base_sha": base_sha, "commit_sha": commit_sha,
+                "tokens": sorted(tokens), "changed_paths": paths,
+                "trust": "observed_scope_check", "accepted": False,
+            })
