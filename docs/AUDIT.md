@@ -81,3 +81,6 @@ No runtime code is changed in Sector 00. These findings are queued for investiga
 
 ## Sector 01 disposition
 A-009: static competitive triage completed against five pinned repositories; see RESEARCH.md. Product direction established; independent competitor execution, literature review and comparative evidence remain deferred under #18. No novelty claim. A-001–A-008 and A-010–A-013 retain their prior dispositions.
+
+## Sector 02 disposition
+A-006: replace proposed architecture with current module, authority, lifecycle and FR-01–09 traceability. Extract deterministic planning from supervisor/inspection, preserve legacy imports, add standalone import/read-only tests. Remaining runtime risks stay assigned to their sectors; no architecture-wide correctness claim.
