@@ -1,0 +1,35 @@
+"""Stable, nonsecret explanations for observed worker and integration failures."""
+import re
+
+MESSAGES = {
+    "LAUNCH_FAILED": ("Worker command could not start.", "Review the command path and runner configuration; start a new reviewed run."),
+    "STEP_TIMEOUT": ("Worker exceeded its command time limit.", "Inspect preserved work and adjust the reviewed task or timeout if justified."),
+    "STOP_REQUESTED": ("Emergency stop interrupted or prevented execution.", "Inspect preserved files before starting a new run."),
+    "LINGERING_PROCESS": ("A command left active child processes.", "Confirm termination manually before touching preserved work."),
+    "PEER_CHECKPOINT_FAILED": ("A synchronized peer failed an earlier checkpoint.", "Inspect the peer's failure; do not retry only this worker."),
+    "CHECKPOINT_UNREAD_PAGES": ("A synchronized checkpoint ended before all frozen pages were read.", "Use returned cursors to read every page in a new reviewed run."),
+    "SCOPE_VIOLATION": ("Committed changes exceeded the assigned scope.", "Review the actual diff and revise the task or scope in a new plan."),
+    "DIRTY_WORKSPACE": ("Uncommitted changes remain.", "Inspect preserved files; do not discard them automatically."),
+    "EMPTY_SUBMISSION": ("No auditable new commits were submitted.", "Review the worker's task and committed changes."),
+    "SUPERVISOR_MISSING": ("The supervisor is no longer active.", "Confirm termination manually; never signal a recorded PID."),
+    "CHECK_FAILED": ("A pinned acceptance check returned failure.", "Inspect the failed check and preserved candidate; do not publish."),
+    "CHECK_TIMEOUT": ("A pinned acceptance check timed out.", "Inspect the check and candidate; revise the reviewed timeout if justified."),
+    "CHECK_PROCESS_REMAINS": ("A check left active child processes.", "Confirm termination and inspect preserved evidence before retry."),
+    "CHECK_COPY_CHANGED": ("Copied acceptance script bytes changed or disappeared.", "Inspect the original pin and preserved check copy; do not publish."),
+    "IGNORED_ARTIFACTS": ("Ignored output remains in the integration checkout.", "Inspect preserved output; use separately managed temporary files in a new run."),
+    "HIDDEN_INDEX_STATE": ("Git index flags can hide changes.", "Inspect index flags and candidate identity; do not publish."),
+    "CANDIDATE_CHANGED": ("The integration checkout differs from the tested detached commit.", "Review the preserved candidate; no automatic reset."),
+    "GIT_FAILED": ("A Git operation failed.", "Inspect the preserved Git state and resolve the cause in a new reviewed run."),
+    "OPERATION_FAILED": ("An operation did not finish.", "Inspect the run directory and configuration; preserve evidence."),
+}
+
+
+def explain(code):
+    if not code:
+        return None
+    if isinstance(code,str) and re.fullmatch(r"PROCESS_EXIT_-?\d+",code):
+        reason="Worker command exited unsuccessfully (code "+code.removeprefix("PROCESS_EXIT_")+")."
+        action="Inspect its command and preserved work; start a new reviewed run after correcting the cause."
+    else:
+        reason,action=MESSAGES.get(code,("Operation was not verified.","Inspect the stable error code and preserved evidence."))
+    return {"reason":reason,"next_action":action,"raw_output_retained":False}
