@@ -1,39 +1,44 @@
 # Development status
 
-## Engineering preview complete
-Concord 0.1.0a1 (alpha). Phases 1–3, 4A, 5, 6A and 7A are implemented, merged, and verified. External validation is deliberately deferred; this is not a stable product or validated AI-agent release.
+## Current target: Concord 0.1.0a2 engineering preview
 
-## Verified engineering revision
-`585e1a65c9bd78aabdcf79981a603bc874115f2a` — [merged PR #19](https://github.com/DanyVX/Concord/pull/19), [post-merge CI](https://github.com/DanyVX/Concord/actions/runs/46232799234). All 71 regression tests passed on Python 3.11 and 3.12. The clean wheel installation, CLI workflow, two existing demos and nine scripted smoke trials passed their expected-outcome checks. [Preview artifact](https://github.com/DanyVX/Concord/actions/runs/46232799234/artifacts/15298297517) (subject to retention). Issue #17 closed.
+The original credential-free alpha is implemented. Revamp Sectors 00–10 are merged and verified. Sector 11 aligns preview metadata and performs final cumulative review. Its acceptance requires exact-head and main CI; see [PR #43](https://github.com/DanyVX/Concord/pull/43) for final merged SHA, test logs and acceptance record. Do not treat this status text alone as evidence of completed CI.
 
-## Verification history
-- [Phase 4A](https://github.com/DanyVX/Concord/actions/runs/46178944123): 49 tests; actual MCP protocol and cooperative subprocesses, not authenticated provider trials.
-- [Phase 5](https://github.com/DanyVX/Concord/actions/runs/46179338829): 60 tests; contracts, behavioral checks, exact SHA approval and guarded review branch.
-- [Phase 6A](https://github.com/DanyVX/Concord/actions/runs/46232173027): 69 tests; reviewed-plan fingerprint, CLI journey, recovery, evidence view and author-side HCI review.
-- Phase 7A: 71 tests; nine scripted trials, five candidate passes and four expected check failures; provider calls zero. A baseline worker's unchanged file initially prevented the intended acceptance check; corrected explicit unresolved candidate, then reran CI.
+## Verified pre-final main
+`4e4ee9a7e5ce95a40d9404302bf4b0634cadd985` — [PR #41](https://github.com/DanyVX/Concord/pull/41), [core CI](https://github.com/DanyVX/Concord/actions/runs/46238158274), [browser demo](https://github.com/DanyVX/Concord/actions/runs/46238158267): 93 regression tests on each of Python 3.11 and 3.12, installed wheel and nine scripted outcomes, successful review-only publication and expected rejection. No provider calls.
 
-## Try the preview
-See [quickstart](docs/QUICKSTART.md), [benchmark harness](docs/BENCHMARK.md) and [release boundaries](docs/RELEASE.md). No credentials required for the scripted walkthrough. No public package upload or stable release tag.
+## Revamp evidence
+
+| Sector | Merged PR | Main verification |
+|---|---|---|
+| 00 Baseline | [#21](https://github.com/DanyVX/Concord/pull/21) | [CI](https://github.com/DanyVX/Concord/actions/runs/46234002748) |
+| 01 Product strategy | [#23](https://github.com/DanyVX/Concord/pull/23) | [CI](https://github.com/DanyVX/Concord/actions/runs/46234651968) |
+| 02 Architecture | [#25](https://github.com/DanyVX/Concord/pull/25) | [CI](https://github.com/DanyVX/Concord/actions/runs/46234987833) |
+| 03 Security | [#27](https://github.com/DanyVX/Concord/pull/27) | [CI](https://github.com/DanyVX/Concord/actions/runs/46235282581) |
+| 04 Core | [#29](https://github.com/DanyVX/Concord/pull/29) | [CI](https://github.com/DanyVX/Concord/actions/runs/46235780824) |
+| 05 Agent interoperability | [#31](https://github.com/DanyVX/Concord/pull/31) | [CI](https://github.com/DanyVX/Concord/actions/runs/46236161421), [preflight](https://github.com/DanyVX/Concord/actions/runs/46236043463) |
+| 06 Integration | [#33](https://github.com/DanyVX/Concord/pull/33) | [CI](https://github.com/DanyVX/Concord/actions/runs/46236485760) |
+| 07 HCI | [#35](https://github.com/DanyVX/Concord/pull/35) | [CI](https://github.com/DanyVX/Concord/actions/runs/46236830524) |
+| 08 Efficiency | [#37](https://github.com/DanyVX/Concord/pull/37) | [CI](https://github.com/DanyVX/Concord/actions/runs/46237394871), [probe](https://github.com/DanyVX/Concord/actions/runs/46237394886) |
+| 09 Infrastructure | [#39](https://github.com/DanyVX/Concord/pull/39) | [CI](https://github.com/DanyVX/Concord/actions/runs/46237766892), [preflight](https://github.com/DanyVX/Concord/actions/runs/46237629668) |
+| 10 Onboarding | [#41](https://github.com/DanyVX/Concord/pull/41) | [CI](https://github.com/DanyVX/Concord/actions/runs/46238158274), [browser](https://github.com/DanyVX/Concord/actions/runs/46238158267) |
+| 11 Preview | [#43](https://github.com/DanyVX/Concord/pull/43) | Final acceptance and post-merge links recorded in PR |
+
+Original baseline: [71-test CI](https://github.com/DanyVX/Concord/actions/runs/46232916677). Paired overhead probe: 38 redundant state updates per paused window before, zero after, three repetitions each, unchanged timestamps and successful resume. No real-model speedup inference. See [audit](docs/AUDIT.md), [decisions](docs/DECISIONS.md) and [changelog](CHANGELOG.md).
+
+## Try Concord
+
+[Browser demo](https://github.com/DanyVX/Concord/actions/workflows/try-concord.yml), [CLI quickstart](docs/QUICKSTART.md), [latest CI and wheel artifact](https://github.com/DanyVX/Concord/actions), [release boundaries](docs/RELEASE.md). Artifacts expire. No local installation or credentials needed to inspect the browser demo.
 
 ## External gates — open, not waived
-- [#11](https://github.com/DanyVX/Concord/issues/11): real authenticated providers; no keys or billing authorized. Review the exact main SHA and explicitly authorize live workflow before collecting evidence.
-- [#15](https://github.com/DanyVX/Concord/issues/15): independent security and HCI review, consenting usability participants and applicable accessibility validation.
-- [#18](https://github.com/DanyVX/Concord/issues/18): actual comparative model trials, frozen protocol, license and stable distribution approval. Static prior-art triage is recorded in docs/RESEARCH.md; independent execution and literature review remain outstanding, not a novelty claim.
 
-Trusted cooperative Linux processes only. Worktrees and process groups are not a security sandbox. No real-agent performance, production readiness, formal accessibility conformance or open-source licensing claim. No automatic push, merge into main or ownership takeover.
+- [#11](https://github.com/DanyVX/Concord/issues/11): actual authenticated providers; no keys or billing authorization.
+- [#15](https://github.com/DanyVX/Concord/issues/15): independent HCI/security/accessibility review and human study.
+- [#18](https://github.com/DanyVX/Concord/issues/18): real comparative evaluation, license and stable distribution approval.
+- A-001: owner-only branch protection; main unprotected and connector lacks settings permission.
+
+Trusted cooperative Linux processes only. No sandbox, production readiness, real-model performance or formal accessibility claim. Author-side implementation and review, not independent Codex execution or independent human review. No registry publication, license grant, automatic push, merge into main or takeover by Concord workers.
 
 ## Next action
-When external resources are available, complete the open gates, record evidence, fix and retest findings, then review release and licensing. Do not substitute scripted results for live evidence.
 
-
-## Revamp — Sector 07
-Sector 06 accepted at 0c4145ee0dc3836be17ecde063a96da638675ab7 ([PR #33](https://github.com/DanyVX/Concord/pull/33), [CI 46236485760](https://github.com/DanyVX/Concord/actions/runs/46236485760)): 91 tests each and installed preview. Sector 07 issue #34: structured diagnostics, safe failure evidence and HCI journey regressions. Await exact-head and main CI. Next eligible task: Sector 08 repeated overhead measurement and evidence-driven optimization. A-001/#11/#15/#18 external requirements remain.
-
-## Revamp — Sector 08
-Sector 07 accepted at 45f621341f59afbdc615cce05cef6f8f35be0dbb ([PR #35](https://github.com/DanyVX/Concord/pull/35), [CI](https://github.com/DanyVX/Concord/actions/runs/46236830524)): 93 tests each, installed preview. Sector 08 issue #36: suppress redundant state writes and measure paired overhead. Await exact-head and post-merge CI. Next eligible task: Sector 09 dependency and test infrastructure. External gates unchanged.
-
-## Revamp — Sector 09
-Sector 08 accepted at 06d1be27ef6b22c7a24572f35d48ef331a6ec42b ([PR #37](https://github.com/DanyVX/Concord/pull/37), [core CI](https://github.com/DanyVX/Concord/actions/runs/46237394871), [paired probe](https://github.com/DanyVX/Concord/actions/runs/46237394886)): 93 tests each; baseline paused calls [38,38,38], candidate [0,0,0]; resume and scripted outcomes passed. Sector 09 issue #38: tested dependency constraints, pinned backend and strict regression gates. Await exact-head and post-merge CI. Next eligible: Sector 10 onboarding and documentation. External gates unchanged.
-
-## Revamp — Sector 10
-Sector 09 accepted at 1cb833330bd54fb241705e66eae5851383d0c2dd ([PR #39](https://github.com/DanyVX/Concord/pull/39), [main CI](https://github.com/DanyVX/Concord/actions/runs/46237766892)): 93 tests each, dependency check and installed preview; credential-free PR preflight 46237629668 passed. Sector 10 issue #40: browser-only fixed-case demonstration and developer onboarding. Await exact-head and post-merge CI. Next eligible: Sector 11 final audit and preview readiness. External gates unchanged.
+Complete Sector 11 exact-head and post-merge verification, record final evidence in PR #43. After engineering acceptance, external validation is the next meaningful work; no gratuitous features or fabricated evidence.
