@@ -93,3 +93,6 @@ A-003: freeze full bounded backlog, serve 100-event pages with contiguous cursor
 
 ## Sector 05 disposition
 A-002: removed historical hardcoded live checkout. Manual main-only dispatch requires reviewed SHA equal to event revision, verifies checkout before secrets, and records exact source revision; PR preflight is credential-free on current event. Gate now requires exact named distinct candidate commits, unique observations and independently read committed peer bytes. Actual live models remain external #11; no compatibility claim from preflight.
+
+## Sector 06 disposition
+A-005: enforce exact detached integration worktree identity, clean tracked/untracked/ignored state, no hidden index flags, and copied check hash integrity before/after execution and publication. Six new real-Git regression cases; failed artifacts retained. Same-user transient changes, trusted scripts and repository filters remain threat-model limitations, not solved by hashes alone.
