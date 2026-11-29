@@ -87,3 +87,6 @@ A-006: replace proposed architecture with current module, authority, lifecycle a
 
 ## Sector 03 disposition
 A-001: main protected=false, rulesets empty, branch protection GET 403; no exposed settings write action. Owner-only repository protection remains deferred. A-012: workspace roots now reject overlap with shared Git metadata, including linked worktrees; add real-Git regression and inherited GIT_* override test. Same-user isolation and independent per-run claims remain explicit limitations. A-007: core action refs pinned to immutable commits; dependency/build locking remains Sector 09.
+
+## Sector 04 disposition
+A-003: freeze full bounded backlog, serve 100-event pages with contiguous cursor, record actual observed cursor. Overflow and incomplete synchronized read fail rather than publish misleading progress. Test real MCP/CLI pages and two-worker >100-event exchange. A-004: atomically persist descriptor and initialize runtime schema/rows, provide explicit partial-startup status/control errors and fault injection. Remaining SIGKILL, filesystem durability and same-user mutation limits are not claimed solved; preserved runs remain inspection-only.

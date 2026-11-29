@@ -40,7 +40,7 @@ Git and SQLite are separate authorities, not a distributed atomic transaction. R
 
 A reviewed plan contains exactly two disjoint worker scopes and bounded command steps; synchronized mode requires equal step counts. Runtime states include pending, running, checkpoint, waiting_for_peer, paused, scope_checked, failed, stopped, timed_out and recovery_required. Run intent is separate from observed state; pause is cooperative at command exit, stop interrupts writes. A scope-checked submission is not integrated or accepted. Integration records awaiting_approval; publication creates a local review branch for the exact checked SHA. Main is not automatically changed.
 
-The worker MCP exposes only get_checkpoint and publish_report; CLI fallback has equivalent read/report functions. No ownership, approval, execution or admin tool is exposed. Provider adapters use explicit opt-in and credential preflight; authenticated compatibility is unverified (#11). Checkpoints do not inject unsolicited mid-command context; backlog limitations are tracked in A-003.
+The worker MCP exposes only get_checkpoint and publish_report; CLI fallback has equivalent read/report functions. No ownership, approval, execution or admin tool is exposed. Provider adapters use explicit opt-in and credential preflight; authenticated compatibility is unverified (#11). Checkpoints do not inject unsolicited mid-command context; bounded frozen inbox paging is described in AGENT_MCP.md.
 
 ## Requirement traceability
 
@@ -49,9 +49,9 @@ The worker MCP exposes only get_checkpoint and publish_report; CLI fallback has 
 | FR-01 | workspaces.py; test_workspaces | Git separation, not sandbox |
 | FR-02 | planning.py, supervisor.py; test_planning, test_supervisor | Manual split and optional stage synchronization, no DAG |
 | FR-03 | board.py; test_board | Advisory scope ownership |
-| FR-04 | checkpoint.py, board.py, mcp_server.py; test_agent_mcp | Bounded fixed snapshots; A-003 |
+| FR-04 | checkpoint.py, board.py, mcp_server.py; test_agent_mcp | Bounded frozen pages; no live push |
 | FR-05 | contracts.py; test_integration | New plan for revisions; hashes not semantics |
-| FR-06 | supervisor.py, inspection.py, CLI; test_supervisor, test_human_interface | Cooperative processes; startup/recovery A-004 |
+| FR-06 | supervisor.py, inspection.py, CLI; test_supervisor, test_human_interface | Cooperative processes; inspection-only recovery |
 | FR-07 | workspaces.py, integration.py; test_workspaces, test_integration | Revalidate quiescent history; A-005 |
 | FR-08 | integration.py; test_integration | Explicit local review publication only |
 | FR-09 | benchmark.py and checkpoint timing; test_benchmark | Scripted metrics; real usage/human telemetry outstanding |

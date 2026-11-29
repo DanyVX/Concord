@@ -29,6 +29,8 @@ class RunState:
     @contextmanager
     def connect(self):
         if not self.path.is_file():
+            if self.root.is_dir():
+                self._incomplete()
             raise BoardError("RUN_MISSING", "Run state is missing. Inspect the run directory; do not reuse it.")
         db = sqlite3.connect(self.path.as_uri() + "?mode=rw", uri=True, timeout=5)
         db.row_factory = sqlite3.Row
@@ -38,10 +40,27 @@ class RunState:
         finally:
             db.close()
 
+    def _incomplete(self):
+        if self.active():
+            raise BoardError("RUN_INITIALIZING", "Run state is not ready. Retry status after initialization.")
+        raise BoardError("RUN_INCOMPLETE", "Startup did not finish. Preserve this directory; inspect it and start a new reviewed run.")
+
+    def _control_row(self, db):
+        try:
+            row = db.execute("SELECT * FROM control").fetchone()
+        except sqlite3.OperationalError as exc:
+            if "no such table: control" not in str(exc):
+                raise
+            self._incomplete()
+        if row is None:
+            self._incomplete()
+        return row
+
     def initialize(self, workers, base):
         self.path.touch(mode=0o600, exist_ok=False)
         with self.connect() as db:
             db.executescript("""
+                BEGIN IMMEDIATE;
                 CREATE TABLE control (id INTEGER PRIMARY KEY CHECK(id=1), intent TEXT,
                     state TEXT, base TEXT, updated REAL);
                 CREATE TABLE worker (id TEXT PRIMARY KEY, state TEXT, step INTEGER,
@@ -56,7 +75,7 @@ class RunState:
             raise BoardError("INVALID_CONTROL", "Choose pause, resume or stop.")
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            row = db.execute("SELECT * FROM control").fetchone()
+            row = self._control_row(db)
             if row["state"] in {"finished", "recovery_required"} or row["intent"] == "stop":
                 raise BoardError("RUN_CLOSED", "Run is closed or stopping; inspect preserved work.")
             if not self.active():
@@ -77,10 +96,7 @@ class RunState:
     def snapshot(self):
         with self.connect() as db:
             db.execute("BEGIN")
-            row = db.execute("SELECT * FROM control").fetchone()
-            if row is None:
-                raise BoardError("RUN_INITIALIZING", "Run state is not ready yet. Retry status.")
-            state = dict(row)
+            state = dict(self._control_row(db))
             rows = [dict(r) for r in db.execute("SELECT * FROM worker ORDER BY id")]
         active = self.active()
         if not active and state["state"] != "finished":
@@ -209,6 +225,10 @@ def supervise(plan, root, *, allow_provider=False, expect_plan=None):
                             result, code = "failed", "PROCESS_EXIT_" + str(p.returncode)
                         else:
                             snapshot, reports, reads = checkpoints[n].seal()
+                            if plan.get("synchronize_checkpoints") and reads and snapshot["has_more"]:
+                                state.worker(n, "failed", i, code="CHECKPOINT_UNREAD_PAGES", elapsed=totals[n])
+                                done.add(n)
+                                continue
                             board.commit_checkpoint(n, i, snapshot, reports, reads,
                                 timing={"started": t0 - run_start, "ended": time.monotonic() - run_start},
                                 provider=w["steps"][i].get("provider"))

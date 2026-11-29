@@ -20,3 +20,6 @@ Move validation and read-only plan review into planning.py; preserve legacy impo
 
 ### D-010 — Protect Git metadata and pin CI actions
 Reject workspace roots that intersect Git common metadata in addition to the source checkout; linked worktrees make the prior check insufficient. Keep trusted Git configuration rather than promise a hardened sandbox. Pin core checkout/setup-python/upload-artifact to exact reviewed commit refs. Branch protection is an owner-only deferred gate (403; no write action). Do not silently change bypass or review policy.
+
+### D-011 — Page within an immutable checkpoint, not live board
+Freeze a bounded 2048-event inbox (greater than maximum events from two 32-step workers with 16 reports each) and serve at most 100 events per read. Track contiguous observed cursor; reject skipped pages and partial synchronized reads. No unsolicited updates, live context mutation, or unlimited response size. Older incomplete checkpoints are inspection-only. Atomically initialize descriptor/runtime schema instead of introducing a cross-store transaction or automatic takeover.

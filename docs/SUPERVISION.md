@@ -32,3 +32,6 @@ Manifest example (replace the repository path and commands with trusted local co
 ## Verification
 
 Run python -m unittest discover -s tests -v. Tests execute the CLI in separate processes against real disposable Git repositories. A two-worker rendezvous proves overlapping execution; tests also cover pause/resume, stop, timeout, worker crash, supervisor loss, scope rejection, approval and environment filtering. CI requires Linux and Git and no model credentials.
+
+## Startup and checkpoint recovery (Sector 04)
+The run descriptor is written atomically without overwrite; runtime schema and initial rows commit together. If state is missing/incomplete while a supervisor lock is active, RUN_INITIALIZING asks the user to retry. If initialization did not finish and the supervisor is gone, RUN_INCOMPLETE directs the user to preserve the directory and start a newly reviewed run. Initialized state with lost supervisor remains recovery_required. No recorded PID is signaled, no directory removed, no automatic resume or takeover. Frozen checkpoint reads are pageable; synchronized partial reads are failed with CHECKPOINT_UNREAD_PAGES and sealed private reports. See AGENT_MCP.md.

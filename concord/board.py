@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS events (
     recorded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 """
+MAX_CHECKPOINT_EVENTS = 2048
 REPORT_TYPES = frozenset({"plan", "progress", "decision_proposal", "blocker", "handoff"})
 
 
@@ -247,7 +248,10 @@ class Board:
             })
 
     def checkpoint_snapshot(self, worker, after=0):
-        """Capture a bounded immutable view in one read transaction."""
+        """Capture the entire bounded backlog in one read transaction.
+
+        Worker-facing pages are served later from this fixed snapshot.
+        """
         if type(after) is not int or not 0 <= after <= 2**63 - 1:
             raise BoardError("INVALID_CURSOR", "Use a nonnegative checkpoint cursor.")
         with self._transaction() as db:
@@ -255,9 +259,11 @@ class Board:
             revision = db.execute("SELECT COALESCE(MAX(seq),0) FROM events").fetchone()[0]
             if after > revision:
                 raise BoardError("INVALID_CURSOR", "Cursor exceeds the board revision.")
-            rows = db.execute("SELECT * FROM events WHERE seq>? ORDER BY seq LIMIT 100", (after,))
+            rows = db.execute("SELECT * FROM events WHERE seq>? ORDER BY seq LIMIT ?", (after, MAX_CHECKPOINT_EVENTS))
             events = [{**dict(r), "payload": json.loads(r["payload"])} for r in rows]
             cursor = events[-1]["seq"] if events else after
+            if cursor < revision:
+                raise BoardError("CHECKPOINT_BACKLOG_LIMIT", "Frozen inbox exceeds the supported backlog. Inspect the board; no events were skipped.")
             return {"worker": worker, "after": after, "cursor": cursor, "revision": revision,
                     "has_more": cursor < revision, "events": events,
                     "reservations": [dict(r) for r in db.execute(

@@ -2,6 +2,9 @@
 
 ## Unreleased — revamp
 
+### Sector 04
+- Added bounded frozen checkpoint pagination over MCP and CLI, actual read cursor evidence and incomplete synchronized-read rejection. Atomically persist run descriptor and initialize runtime state; explicit startup recovery errors. Added backlog and injected-failure regression tests.
+
 ### Sector 03
 - Reject workspace locations overlapping common Git metadata; add linked-worktree and Git environment regression tests. Pin all core CI action references. Document owner-only branch protection and remaining trust limitations.
 

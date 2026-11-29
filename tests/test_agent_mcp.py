@@ -88,6 +88,43 @@ class CheckpointTests(unittest.TestCase):
         self.assertEqual(reports[0]["message"], "contract proposal")
         self.assertEqual(len(reports), 1)
 
+    def test_frozen_paging_via_mcp_and_cli_rejects_skips(self):
+        for i in range(125):
+            self.board.publish("beta", "progress", "event-"+str(i))
+        self.board.publish("beta", "decision_proposal", "last-frozen-decision")
+        cp = Checkpoint.create(self.root/"large.sqlite3", self.board.checkpoint_snapshot("alpha"))
+        self.board.publish("beta","progress","not-frozen")
+        self.assert_code("INVALID_CURSOR",cp.read,101)
+        async def exercise():
+            params=StdioServerParameters(command=sys.executable,
+                args=["-I","-m","concord.mcp_server","--checkpoint",str(cp.path)])
+            async with Client(stdio_client(params)) as client:
+                r=await client.call_tool("get_checkpoint",{})
+                self.assertFalse(r.is_error)
+                first=json.loads(r.content[0].text)
+                self.assertEqual(len(first["events"]),100)
+                self.assertTrue(first["has_more"])
+                r=await client.call_tool("get_checkpoint",{"after":first["cursor"]+1})
+                self.assertTrue(r.is_error)
+                r=await client.call_tool("get_checkpoint",{"after":first["cursor"]})
+                self.assertFalse(r.is_error)
+                return first,json.loads(r.content[0].text)
+        first,last=asyncio.run(asyncio.wait_for(exercise(),timeout=20))
+        self.assertFalse(last["has_more"])
+        self.assertEqual(first["revision"],last["revision"])
+        self.assertEqual(last["events"][-1]["payload"]["message"],"last-frozen-decision")
+        self.assertNotIn("not-frozen",str(last))
+        r=subprocess.run([sys.executable,"-I","-m","concord.checkpoint","--checkpoint",str(cp.path),
+                          "read","--after",str(first["cursor"])],text=True,capture_output=True,check=True,timeout=10)
+        self.assertEqual(json.loads(r.stdout),last)
+        observed,_,reads=cp.seal()
+        self.assertEqual(observed["cursor"],last["revision"])
+        self.assertEqual(reads,3)
+
+    def test_backlog_bound_fails_without_truncating(self):
+        with patch("concord.board.MAX_CHECKPOINT_EVENTS",1):
+            self.assert_code("CHECKPOINT_BACKLOG_LIMIT",self.board.checkpoint_snapshot,"alpha")
+
     def test_cli_fallback(self):
         r = subprocess.run([sys.executable, "-I", "-m", "concord.checkpoint",
                             "--checkpoint", str(self.cp.path), "read"], text=True,
@@ -241,6 +278,62 @@ class ExchangeTests(unittest.TestCase):
             self.assertEqual(len(observed), 4)
             self.assertTrue(all(row["read_calls"] == 1 for row in observed))
             self.assertEqual(git(repo, "rev-parse", "main"), base)
+
+    def run_backlog_exchange(self, partial):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            repo=root/"repo"
+            base=init_repo(repo)
+            workers=[]
+            for name,peer,scope in (("alpha","beta","backend"),("beta","alpha","frontend")):
+                steps=[]
+                for stage in range(4):
+                    code=("import os; from concord.checkpoint import Checkpoint; "
+                          "cp=Checkpoint(os.environ['CONCORD_CHECKPOINT']); "
+                          f"[cp.report('decision_proposal' if i==15 else 'progress', {name!r}+'-'+str({stage})+'-'+str(i),str(i)) for i in range(16)]")
+                    steps.append({"argv":[sys.executable,"-I","-c",code],"timeout":15})
+                code=("import os; from concord.checkpoint import Checkpoint; "
+                      "cp=Checkpoint(os.environ['CONCORD_CHECKPOINT']); page=cp.read(); "
+                      "events=list(page['events']); assert page['has_more']; ")
+                if not(partial and name=="alpha"):
+                    code+="\nwhile page['has_more']:\n page=cp.read(page['cursor']); events.extend(page['events'])\n"
+                    code+=f"assert any(e['payload'].get('message')=={(peer+'-3-15')!r} for e in events)\n"
+                else:
+                    code+="\n"
+                code+=("cp.report('handoff','final-"+name+"','final')\n"
+                       "from pathlib import Path\nimport subprocess\n"
+                       f"Path({scope!r}+'/app.py').write_text('candidate')\n"
+                       "subprocess.run(['git','add','.'],check=True)\n"
+                       "subprocess.run(['git','commit','-m','candidate'],check=True)\n")
+                steps.append({"argv":[sys.executable,"-I","-c",code],"timeout":15})
+                workers.append({"id":name,"scopes":[scope],"steps":steps})
+            run=root/"run"
+            state=supervise({"repository":str(repo),"run_id":"backlog",
+                             "synchronize_checkpoints":True,"workers":workers},run)
+            board=Board(run/"board.sqlite3")
+            events=[]; after=0
+            while True:
+                page=board.read_updates(after,100)
+                events.extend(page["events"])
+                if not page["has_more"]: break
+                after=page["cursor"]
+            self.assertEqual(git(repo,"rev-parse","main"),base)
+            if partial:
+                self.assertEqual(state["workers"][0]["code"],"CHECKPOINT_UNREAD_PAGES")
+                self.assertFalse(any(e["payload"].get("message")=="final-alpha" for e in events))
+                with Checkpoint(run/"checkpoints/alpha/4.sqlite3").transaction() as db:
+                    self.assertEqual(db.execute("SELECT message FROM reports").fetchone()[0],"final-alpha")
+            else:
+                self.assertEqual([w["state"] for w in state["workers"]],["scope_checked"]*2,state)
+                final=[e["payload"] for e in events if e["kind"]=="checkpoint_observed" and e["payload"]["checkpoint"]==4]
+                self.assertEqual(len(final),2)
+                self.assertTrue(all(e["read_calls"]>=2 and e["snapshot_cursor"]==e["snapshot_revision"] for e in final))
+
+    def test_supervised_backlog_exchange_all_pages(self):
+        self.run_backlog_exchange(False)
+
+    def test_partial_synchronized_backlog_preserves_reports_without_publishing(self):
+        self.run_backlog_exchange(True)
 
     def test_failed_step_never_publishes_and_peer_does_not_advance(self):
         with tempfile.TemporaryDirectory() as tmp:
