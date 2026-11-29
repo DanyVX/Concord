@@ -4,10 +4,23 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "concord-coordination"
-version = "0.1.0.dev0"
+version = "0.1.0a1"
 description = "Experimental human-centered coordination for coding agents"
+readme = "README.md"
 requires-python = ">=3.11"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+]
+
 dependencies = []
+
+[project.urls]
+Repository = "https://github.com/DanyVX/Concord"
+Issues = "https://github.com/DanyVX/Concord/issues"
 
 [project.optional-dependencies]
 mcp = ["mcp==2.0.0"]
