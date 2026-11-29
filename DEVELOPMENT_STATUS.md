@@ -1,19 +1,16 @@
 # Development status
 
 ## Current phase
-Phase 5 — contracts and integration, [issue #12](https://github.com/DanyVX/Concord/issues/12), branch feat/contracts-integration. Implementation and tests under review; exact-head CI not yet verified.
+Phase 6A — human-centered CLI engineering, issue #14. Candidate implementation and walkthrough awaiting exact-head CI. External usability and independent review issue #15 remains open.
 
-## Last verified main
-Phase 4A merged at 748572aadd3430c22e399346d72dbda6b3d058b7. [Post-merge CI](https://github.com/DanyVX/Concord/actions/runs/46178944123) passed on Python 3.11 and 3.12 (49-test suite). [PR #8](https://github.com/DanyVX/Concord/pull/8) merged and #7 closed. Phase 4A includes failed-checkpoint sealing, actual SDK stdio and supervised two-client exchange. No authenticated live evidence.
+## Verified main
+Phase 5 merged at 0e8b17ac519d8a82d4e15333e045926bb1313227. [Post-merge CI](https://github.com/DanyVX/Concord/actions/runs/46179338829) passed the 60-test suite on Python 3.11 and 3.12. [PR #13](https://github.com/DanyVX/Concord/pull/13) closed #12. Phase 4A also verified on main; live providers remain experimental.
 
-## External release gate
-Owner has no API keys; no purchases or provider charges authorized. [Phase 4B issue #11](https://github.com/DanyVX/Concord/issues/11) remains open. The live workflow is pinned to an older reviewed candidate and needs repinning/review before release evidence. Experimental providers are opt-in; real-agent benchmarks and verified provider release remain blocked.
+## Current work
+Disposable demo, real plan preview and fingerprint, read-only activity, state timestamps, recorded integration evidence, explicit next actions, JSON errors, atomic successful evidence persistence and CLI journey tests. See docs/QUICKSTART.md and docs/HCI.md. CLI only by design; no GUI or formal accessibility claim.
 
-## Current implementation and critical review
-Phase 5 pins contract versions and check script bytes from the run base, validates current ownership and actual candidate history, combines commits in a separate worktree and requires exact SHA approval for create-only review branch publication. No source branch update. See docs/INTEGRATION.md. Review tests and fix failures before merge.
-
-## Outstanding limits
-Cooperative Linux workers and trusted repository/checks; no hardened isolation, independent security review, formal usability evaluation, or real performance evidence. Git and SQLite do not share an atomic transaction; administrative operations must be serialized. No automatic recovery or takeover.
+## External gates
+[#11](https://github.com/DanyVX/Concord/issues/11) live authenticated providers, [#15](https://github.com/DanyVX/Concord/issues/15) human study and independent review. No API spending authorized. Real provider benchmarks and stable release remain blocked; no human data or live results fabricated.
 
 ## Exact next task
-Open Phase 5 PR, verify CI and inspect logs. Fix failures, merge only if gate passes, then verify main. Continue Phase 6 engineering; external 4B remains a release gate.
+Verify Phase 6A PR and post-merge CI, then implement Phase 7A scripted A/B/C benchmark harness and preview packaging. Preserve external gates for real trials, release licensing and independent review.

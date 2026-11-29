@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import time
 
 from .board import Board, BoardError
@@ -130,8 +131,16 @@ def integrate(run_dir):
         result = {"state": "awaiting_approval", "base": meta["base"], "commit": sha,
                   "candidates": candidates, "contracts": meta["contracts"], "checks": checks,
                   "accepted": False, "published": False}
-        with result_path.open("x", encoding="utf-8") as file:
-            json.dump(result, file, sort_keys=True)
+        # Commit a complete evidence record, never a partially written JSON file.
+        fd, temporary = tempfile.mkstemp(prefix='.integration-result-', dir=root)
+        try:
+            with os.fdopen(fd, 'w', encoding='utf-8') as file:
+                json.dump(result, file, sort_keys=True)
+                file.flush()
+                os.fsync(file.fileno())
+            os.link(temporary, result_path)
+        finally:
+            Path(temporary).unlink(missing_ok=True)
         return result
 
 
