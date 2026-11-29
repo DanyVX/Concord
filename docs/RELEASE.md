@@ -14,7 +14,7 @@ Cooperative local workers; separate Git worktrees; transactional path reservatio
 
 The implementation is not a sandbox; process groups and Git worktrees do not enforce hostile-worker isolation. Use disposable trusted repositories and commands. Git and SQLite are not a distributed atomic transaction; administrative operations must remain serialized. Recovery does not automatically reassign ownership or kill recorded PIDs. No automatic push or merge into main.
 
-Review `docs/QUICKSTART.md` for the complete credential-free walkthrough, `docs/BENCHMARK.md` for scripted evidence, and `DEVELOPMENT_STATUS.md` for verification links. Provider-specific functionality is experimental until the live gate passes; the manual trial workflow pin must be reviewed and updated for the exact candidate before collecting release evidence. Do not commit secrets or untrusted transcripts.
+Review `docs/QUICKSTART.md` for the complete credential-free walkthrough, `docs/BENCHMARK.md` for scripted evidence, and `DEVELOPMENT_STATUS.md` for verification links. Provider-specific functionality is experimental until the live gate passes; the manual trial workflow requires the exact reviewed main SHA before collecting release evidence. Do not commit secrets or untrusted transcripts.
 
 ## Distribution
 
