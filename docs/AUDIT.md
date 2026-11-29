@@ -108,3 +108,20 @@ A-007: core action pins from Sector 03 retained; exact setuptools backend and CI
 
 ## Sector 10 disposition
 Onboarding now includes installed-wheel browser walkthrough, explicit positive/negative fixtures, unchanged source and local review-ref checks, bounded JSON and human-readable summary. Fixed fixtures only, no external repo or provider input. Contributor instructions and as-built map updated; no user-study claim.
+
+## Sector 11 — cumulative audit and release boundary
+Compared immutable Sector 00 base eae40775398316a9eb563b0d6fff3fe4f59f5b1b against accepted Sector 10 main 4e4ee9a7e5ce95a40d9404302bf4b0634cadd985: 11 merged sector commits, 49 changed files (17 added, 32 modified, zero removed), +1585/-236 lines before this documentation/version-only sector. All preceding sector issues closed, PRs #21–#41 (odd numbers) merged. Core tests rose from 71 to 93, both supported Python versions, with installed wheel, credential-free MCP/provider preflight, paired overhead probe and both browser scenarios verified. Final candidate changes only package version and audit/release documentation; final exact-head and main CI evidence recorded in PR #43. No independent Codex execution or independent human audit claimed.
+
+| Finding | Final engineering disposition |
+|---|---|
+| A-001 | Deferred owner-only repository protection; main still unprotected at inspection. |
+| A-002–A-006 | Scoped fixes verified in Sectors 02, 04, 05 and 06. |
+| A-007 | Action and dependency version pins, strict tests; not hash-locked or security attested. |
+| A-008 | Structured diagnostics; raw transcript retention deliberately omitted. |
+| A-009 | Static pinned-source triage; independent competitor testing remains #18. |
+| A-010 | Paused-window redundant state calls 38 to 0 across three paired trials; no model speedup claim. |
+| A-011 | Authenticated live providers unverified, #11. |
+| A-012 | Scoped Git metadata guard; same-user hostile isolation remains out of scope. |
+| A-013 | Independent HCI/security/accessibility study #15 and real evaluation/license/distribution #18 remain open. |
+
+Engineering alpha only. No API billing, keys, license decision, public package upload or stable tag. Remaining gates are not waived. Do not add features merely to extend the revamp; use evidence from real evaluation before scope expansion.
