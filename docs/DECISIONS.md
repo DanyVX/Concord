@@ -35,3 +35,6 @@ Persist bounded semantic failure data, not raw subprocess output. Shared atomic 
 
 ### D-015 — Suppress identical state transactions
 Cache only last successful worker update per supervisor, including details. Meaningful transitions remain persisted. Prefer a measured operation-count reduction over scheduling changes or batching that could compromise observed lifecycle. Paired probe measures idle transaction attempts and confirms resume and scripted outcomes.
+
+### D-016 — Constrain the tested environment without adding core dependencies
+Pin setuptools 84.2.1 (https://pypi.org/project/setuptools/84.2.1/) and constrain the optional MCP graph observed in CI 46236830524. Keep constraints CI-only rather than impose the full graph on all consumers. Require pip check, resolver evidence, Git availability and no unexpected skipped tests. Version pinning is not a full hash lock or security attestation; review dependency updates in separate PRs.
