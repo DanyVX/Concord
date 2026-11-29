@@ -1,13 +1,16 @@
 # Alpha engineering preview
 
-Package version: 0.1.0a1. Supported target: Linux, Git, Python 3.11/3.12. The core CLI has no mandatory third-party dependency; the experimental MCP adapter requires the optional `mcp` extra. GitHub Actions builds a wheel and exercises the installed command from outside the source checkout in a clean virtual environment. The tested wheel and scripted smoke evidence are available from the successful main-branch CI run's artifact, subject to artifact retention. No PyPI publication or stable release is implied.
+Package version: 0.1.0a2. Supported target: Linux, Git, Python 3.11/3.12. The core CLI has no mandatory third-party dependency; the experimental MCP adapter requires the optional `mcp` extra. GitHub Actions builds a wheel and exercises the installed command from outside the source checkout in a clean virtual environment. The tested wheel and scripted smoke evidence are available from the successful main-branch CI run's artifact, subject to artifact retention. No PyPI publication or stable release is implied.
 
 ## What the preview supports
 
 Cooperative local workers; separate Git worktrees; transactional path reservations; checkpoint report exchange; experimental provider adapters; pinned contract and acceptance checks; reviewed exact-SHA publication to a new local review branch; human-visible status, activity and recovery; scripted A/B/C smoke tests.
 
+The revamp adds frozen checkpoint pagination, stronger integration integrity, structured failure evidence, pinned CI dependency versions, measured idle-update reduction and [browser-only scripted walkthrough](https://github.com/DanyVX/Concord/actions/workflows/try-concord.yml). See [final audit](AUDIT.md) and [development status](../DEVELOPMENT_STATUS.md) for exact revision evidence.
+
 ## Release gates still open
 
+- Owner-only branch protection remains unconfigured (A-001); the connector could not modify repository settings.
 - Actual authenticated Codex and Claude Code interoperability: issue #11. No API keys or billable usage authorized.
 - Independent security/HCI review and consenting formative usability study: issue #15. No accessibility conformance claim.
 - Real comparative evaluation and release/licensing decision: see the external release issue. No real performance claim, approved open-source license or stable distribution claim.
