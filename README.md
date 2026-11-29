@@ -6,7 +6,7 @@ Multiple workers. One project. You remain in control.
 
 Concord is an experimental, local-first coordination framework for independent coding workers sharing a Git repository. It is designed to study when coordination improves correctness, elapsed time and human supervision rather than assume more agents are better.
 
-**Alpha preview (0.1.0a1).** Credential-free scripted workers are the verified engineering target. Codex and Claude Code adapters are experimental pending authenticated testing. This is not a security sandbox or a validated production release.
+**Alpha preview (0.1.0a2).** Credential-free scripted workers are the verified engineering target. Codex and Claude Code adapters are experimental pending authenticated testing. This is not a security sandbox or a validated production release.
 
 ## Try Concord in your browser
 
