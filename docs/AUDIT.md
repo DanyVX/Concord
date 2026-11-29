@@ -99,3 +99,6 @@ A-005: enforce exact detached integration worktree identity, clean tracked/untra
 
 ## Sector 07 disposition
 A-008: add safe structured worker explanations, integration failure stage/check identity and status guidance. Do not retain raw output (privacy tradeoff); test synthetic marker non-disclosure and create-only evidence. External human evaluation and independent security/accessibility review remain #15.
+
+## Sector 08 disposition
+A-010: avoid identical repeated worker-state writes inside a single supervisor. Paired installed-package probe counts idle update calls, checks persisted timestamps and resume, and repeats scripted outcome checks. Evidence in Sector 08 PR and CI; no real-agent speedup inference.
