@@ -150,6 +150,61 @@ class IntegrationTests(unittest.TestCase):
         self.assertFalse((self.run_dir/"integration-result.json").exists())
         self.assert_source()
 
+    def test_ignored_check_artifacts_cannot_influence_later_checks(self):
+        self.check.write_text("from pathlib import Path; Path('scratch').mkdir(); Path('scratch/result').write_text('ignored')")
+        self.commit_source("check leaves ignored artifacts")
+        self.execute()
+        self.assert_code("IGNORED_ARTIFACTS",integrate,self.run_dir)
+        self.assertTrue((self.run_dir/"integration/scratch/result").exists())
+        self.assertFalse((self.run_dir/"integration-result.json").exists())
+        self.assert_source()
+
+    def test_hidden_index_flags_block_publication(self):
+        self.execute()
+        result=integrate(self.run_dir)
+        target=self.run_dir/"integration"
+        for flag,reset in (("--assume-unchanged","--no-assume-unchanged"),("--skip-worktree","--no-skip-worktree")):
+            git(target,"update-index",flag,"backend/app.py")
+            self.assert_code("HIDDEN_INDEX_STATE",publish,self.run_dir,result["commit"])
+            git(target,"update-index",reset,"backend/app.py")
+        self.assertEqual(git(self.repo,"branch","--list","concord-review/trial"),"")
+        self.assert_source()
+
+    def test_check_copy_rewrite_blocks_evidence(self):
+        self.check.write_text("from pathlib import Path; p=Path(__file__); p.chmod(0o600); p.write_text('changed')")
+        self.commit_source("self-rewriting check")
+        self.execute()
+        self.assert_code("CHECK_COPY_CHANGED",integrate,self.run_dir)
+        self.assertEqual((self.run_dir/"acceptance/0.py").read_text(),"changed")
+        self.assertFalse((self.run_dir/"integration-result.json").exists())
+        self.assert_source()
+
+    def test_check_copy_drift_after_tests_blocks_publication(self):
+        self.execute()
+        result=integrate(self.run_dir)
+        script=self.run_dir/"acceptance/0.py"
+        script.chmod(0o600)
+        script.write_text("pass")
+        self.assert_code("CHECK_COPY_CHANGED",publish,self.run_dir,result["commit"])
+        self.assert_source()
+
+    def test_attached_integration_branch_blocks_publication(self):
+        self.execute()
+        result=integrate(self.run_dir)
+        git(self.run_dir/"integration","checkout","-b","unexpected-integration-branch")
+        self.assert_code("CANDIDATE_CHANGED",publish,self.run_dir,result["commit"])
+        self.assert_source()
+
+    def test_ignored_artifact_after_checks_blocks_publication(self):
+        self.execute()
+        result=integrate(self.run_dir)
+        scratch=self.run_dir/"integration/scratch"
+        scratch.mkdir()
+        (scratch/"keep").write_text("preserve")
+        self.assert_code("IGNORED_ARTIFACTS",publish,self.run_dir,result["commit"])
+        self.assertEqual((scratch/"keep").read_text(),"preserve")
+        self.assert_source()
+
     def test_pin_digest_mismatch_is_rejected(self):
         self.execute()
         meta=json.loads((self.run_dir/"run.json").read_text())
