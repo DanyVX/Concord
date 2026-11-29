@@ -2,39 +2,60 @@
 
 **Human-centered coordination for AI coding agents.**
 
-Multiple agents. One project. You remain in control.
+Multiple workers. One project. You remain in control.
 
-Concord is an experimental, local-first coordination framework for independent coding agents working on a shared Git repository. Its goal is to determine when parallel development improves correctness, elapsed time, cost, and human supervision—not to assume that more agents are better.
+Concord is an experimental, local-first coordination framework for independent coding workers sharing a Git repository. It is designed to study when coordination improves correctness, elapsed time and human supervision rather than assume more agents are better.
 
-## Status
+**Alpha preview (0.1.0a1).** Credential-free scripted workers are the verified engineering target. Codex and Claude Code adapters are experimental pending authenticated testing. This is not a security sandbox or a validated production release.
 
-Experimental Python core with Git worktrees and a supervised CLI under development. See [development status](DEVELOPMENT_STATUS.md) for verified milestones. No validated real-agent integrations, benchmark results, or accessibility conformance claims yet.
+## Quick start
 
-## Planned first release
+Linux, Git and Python 3.11/3.12 are the tested target. In a virtual environment, from the repository:
 
-- Two supervised coding-agent sessions, initially targeting Codex and Claude Code.
-- Isolated Git worktrees and explicit file/directory reservations.
-- Versioned coordination updates at safe checkpoints.
-- Human-controlled pause, stop, recovery, and acceptance.
-- Independent integration checks and reproducible measurements.
+```sh
+python -m pip install .
+concord --version
+concord demo --root /tmp/concord-demo-new
+concord plan /tmp/concord-demo-new/plan.json
+```
+
+Review the displayed commands, scopes, pins and fingerprint before running. Follow [the full walkthrough](docs/QUICKSTART.md) to execute, inspect, integrate and explicitly approve a review branch. The demo requires no API keys and creates only a disposable repository.
+
+```sh
+concord benchmark --root /tmp/concord-smoke-new --seed 2026 --json
+```
+
+This runs nine scripted A/B/C smoke trials using real Git repositories and pinned checks. Expected negative cases are retained, not treated as successful candidates. It is not a real-model benchmark. See [benchmark documentation](docs/BENCHMARK.md).
+
+## Architecture
+
+- Separate Git worktrees and transactional scope reservations.
+- Ordered, checkpoint-bound reports and explicit unverified-agent trust labels.
+- Supervised worker processes with pause, resume, emergency stop and recovery inspection.
+- Immutable contract/check pins and exact-commit approval before creating a review branch.
+- Plain-text and JSON CLI, observed status and read-only activity.
+- Optional MCP adapter (`python -m pip install '.[mcp]'`); provider calls require separate authorization.
+
+## Verification and release
+
+GitHub Actions tests Python 3.11 and 3.12, exercises Git and MCP, and builds and tests the preview wheel in a clean virtual environment. Check the [Actions runs](https://github.com/DanyVX/Concord/actions) and [development status](DEVELOPMENT_STATUS.md) for evidence, the preview artifact and external gates. No real-agent performance or formal accessibility claims are made.
 
 ## Design documents
 
+- [Quick start](docs/QUICKSTART.md)
 - [Requirements](docs/REQUIREMENTS.md)
 - [Architecture](docs/ARCHITECTURE.md)
-- [Human-computer interaction](docs/HCI.md)
-- [Research and prior art](docs/RESEARCH.md)
+- [HCI](docs/HCI.md)
+- [Prior-art review backlog](docs/RESEARCH.md)
 - [Evaluation protocol](docs/EVALUATION.md)
-- [Roadmap and release gates](docs/ROADMAP.md)
+- [Roadmap](docs/ROADMAP.md)
 - [Workspace integrity](docs/WORKSPACES.md)
-- [CLI and process supervision](docs/SUPERVISION.md)
+- [Process supervision](docs/SUPERVISION.md)
 - [Experimental agent and MCP adapters](docs/AGENT_MCP.md)
 - [Contracts and integration](docs/INTEGRATION.md)
+- [Benchmark harness](docs/BENCHMARK.md)
+- [Alpha preview and release gates](docs/RELEASE.md)
 
 ## Boundaries
 
-Worktree isolation is not a security sandbox. The initial prototype targets cooperative local agents in disposable repositories; it will not claim protection against unrestricted or compromised workers. Semantic correctness cannot be guaranteed by a clean Git merge.
-
-## Development
-
-The first milestone is a feasibility experiment, not a production release. See the design documents for go/no-go criteria. No performance improvements are claimed before measurement.
+Use only trusted cooperative workers, repositories and check scripts. Worktree and process-group isolation are not adversarial security boundaries. No automatic push, merge into main or ownership takeover. No credentials in plans or logs. A successful Git merge or scope check is not correctness or acceptance. Licensing and stable-release approval remain outstanding.
