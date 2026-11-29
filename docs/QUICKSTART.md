@@ -1,0 +1,33 @@
+# Concord CLI walkthrough
+
+Supported on Linux with Git and Python 3.11 or newer. Use a virtual environment. Concord coordinates trusted cooperative workers; it is not a sandbox.
+
+```sh
+python -m pip install .
+concord demo --root /tmp/concord-demo-new
+concord plan /tmp/concord-demo-new/plan.json
+```
+
+The demo only creates a disposable repository and manifest. No worker or provider runs until separately approved. Review the plan, including the committed base, scopes, commands, timeout totals, contract/check pins and fingerprint. Copy the displayed fingerprint:
+
+```sh
+concord run /tmp/concord-demo-new/plan.json --run-dir /tmp/concord-demo-new/run --expect-plan FINGERPRINT --approve
+concord status /tmp/concord-demo-new/run
+concord activity /tmp/concord-demo-new/run
+concord integrate /tmp/concord-demo-new/run --approve-checks
+```
+
+Read the exact tested commit from the integration result, inspect the candidate in the integration worktree, then approve if appropriate:
+
+```sh
+concord publish /tmp/concord-demo-new/run --commit TESTED_SHA --approve
+concord status /tmp/concord-demo-new/run
+```
+
+Publication only creates a local review branch; it never pushes, updates main or claims acceptance. To exercise rejection, prepare a different demo directory using --incompatible, then review and run its manifest; integration must fail. No provider credentials are required.
+
+In another terminal during a long run, use status, activity, pause, resume, stop or recover with the run directory. Pause means a request to stop dispatching after current commands exit. Stop is emergency termination and can interrupt writes; it closes the run. After supervisor loss, recovery is inspection only; manually confirm that processes have stopped before touching preserved work. Never kill a recorded PID merely because it appears in state.
+
+Use --json for automation and --details with activity only when necessary. Peer reports are unverified and may contain sensitive data. The plan is trusted input: do not put credentials in commands or prompts. The optional --expect-plan fingerprint is recommended for every human-approved run; legacy manifests still work with --approve alone. Source worktree dirty files are not included in the pinned committed base. The preview timeout total is a sum of command limits, not an elapsed-time prediction or cost cap.
+
+The activity cursor and revision are ordered event IDs, not a percent complete. Status distinguishes recorded tests from acceptance, and publication revalidates scope, pin and commit evidence. Last-state-change timestamps are not heartbeats. A graphical interface, user study and formal accessibility validation are not part of this engineering preview.
