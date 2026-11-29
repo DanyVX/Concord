@@ -90,3 +90,6 @@ A-001: main protected=false, rulesets empty, branch protection GET 403; no expos
 
 ## Sector 04 disposition
 A-003: freeze full bounded backlog, serve 100-event pages with contiguous cursor, record actual observed cursor. Overflow and incomplete synchronized read fail rather than publish misleading progress. Test real MCP/CLI pages and two-worker >100-event exchange. A-004: atomically persist descriptor and initialize runtime schema/rows, provide explicit partial-startup status/control errors and fault injection. Remaining SIGKILL, filesystem durability and same-user mutation limits are not claimed solved; preserved runs remain inspection-only.
+
+## Sector 05 disposition
+A-002: removed historical hardcoded live checkout. Manual main-only dispatch requires reviewed SHA equal to event revision, verifies checkout before secrets, and records exact source revision; PR preflight is credential-free on current event. Gate now requires exact named distinct candidate commits, unique observations and independently read committed peer bytes. Actual live models remain external #11; no compatibility claim from preflight.
