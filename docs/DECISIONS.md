@@ -41,3 +41,6 @@ Pin setuptools 84.2.1 (https://pypi.org/project/setuptools/84.2.1/) and constrai
 
 ### D-017 — Browser demo without a hosted agent service
 Use a fixed credential-free Actions workflow instead of an unnecessary web server or GUI. It exercises the installed CLI on two disposable repositories and scripts approvals only for those fixtures. Public completed runs are inspectable; manual dispatch requires repository access. No arbitrary user commands, external project execution or live agent claim.
+
+### D-018 — Finish a tested engineering preview, not a stable release
+Increment to 0.1.0a2 after cumulative audit. Keep verified source, wheel and demos in GitHub Actions; no registry publication, license grant or release tag. No runtime expansion without new evidence. External gates remain explicit and separate from engineering acceptance.
