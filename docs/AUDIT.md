@@ -3,10 +3,10 @@
 ## Immutable baseline
 - Repository: DanyVX/Concord, main, commit eae40775398316a9eb563b0d6fff3fe4f59f5b1b.
 - [CI 46232916677](https://github.com/DanyVX/Concord/actions/runs/46232916677): both Python 3.11 and 3.12 ran 71 tests and returned OK; installed wheel CLI walkthrough, two demos and nine scripted expected outcomes passed; provider calls zero. Git 2.56.1 and Python 3.12.16 observed in scripted summary. One run is not a performance baseline with uncertainty.
-- 44 tracked files, 9 branches (including main), 0 open PRs, open issues #11/#15/#18 at baseline. main API protected=false. No new Codex changes since the prior engineering commit: comparison 585e1a65c9bd78aabdcf79981a603bc874115f2a..eae40775398316a9eb563b0d6fff3fe4f59f5b1b changes only DEVELOPMENT_STATUS.md.
+- 45 tracked files, 9 branches (including main), 0 open PRs, open issues #11/#15/#18 at baseline. main API protected=false. No new Codex changes since the prior engineering commit: comparison 585e1a65c9bd78aabdcf79981a603bc874115f2a..eae40775398316a9eb563b0d6fff3fe4f59f5b1b changes only DEVELOPMENT_STATUS.md.
 - Review level: full production module/workflow source read, test inventory by methods and assertions, documentation and examples reviewed at baseline (some long docs reviewed by headings/excerpts). This is static triage plus observed existing CI, not a line-by-line independent test audit or reproduced vulnerability report.
 
-## File inventory (44)
+## File inventory (45)
 | File | Role / review focus |
 |---|---|
 | concord/__init__.py | Public Board and BoardError API; keep compatibility. |
