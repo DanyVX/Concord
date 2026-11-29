@@ -7,6 +7,8 @@ import subprocess
 import sys
 
 from concord import Board, BoardError
+from concord.contracts import blob
+from concord.workspaces import SHA
 from concord.providers import preflight
 from concord.supervisor import supervise, validate_plan
 
@@ -54,10 +56,16 @@ def plan_for(repo, decisions, models):
 
 def assess(result, events, decisions):
     """Evidence gate; model exit or textual claim alone is not sufficient."""
-    if not all(w["state"] == "scope_checked" for w in result["workers"]):
-        raise BoardError("LIVE_GATE_FAILED", "At least one worker failed scope checking. Inspect preserved work.")
-    observed = {(e["worker"], e["payload"]["checkpoint"]): e["payload"]
-                for e in events if e["kind"] == "checkpoint_observed"}
+    workers = result.get("workers", [])
+    if (len(workers) != 2 or {w.get("id") for w in workers} != {"alpha", "beta"}
+            or any(w.get("state") != "scope_checked" or not isinstance(w.get("commit_sha"), str)
+                   or not SHA.fullmatch(w["commit_sha"]) for w in workers)
+            or len({w["commit_sha"] for w in workers}) != 2):
+        raise BoardError("LIVE_GATE_FAILED", "Expected exactly two named, distinct scope-checked commits.")
+    rows = [e for e in events if e["kind"] == "checkpoint_observed"]
+    observed = {(e["worker"], e["payload"]["checkpoint"]): e["payload"] for e in rows}
+    if len(observed) != len(rows):
+        raise BoardError("LIVE_GATE_FAILED", "Duplicate checkpoint observations; inspect preserved evidence.")
     for name, provider, peer in (("alpha", "codex", "beta"), ("beta", "claude", "alpha")):
         for i in (0, 1):
             row = observed.get((name, i), {})
@@ -83,18 +91,33 @@ def assess(result, events, decisions):
             "accepted": False, "benchmark_claim": False}
 
 
+def verify_committed_results(repo, result, decisions):
+    """Check actual immutable candidate bytes independently of the commit step."""
+    workers = {w["id"]: w for w in result["workers"]}
+    for name, scope, peer in (("alpha", "backend", "beta"), ("beta", "frontend", "alpha")):
+        sha = workers[name]["commit_sha"]
+        if git(repo, "rev-parse", "--verify", "refs/heads/concord/live-trial/"+name) != sha:
+            raise BoardError("LIVE_GATE_FAILED", "Candidate branch changed after scope checking.")
+        if blob(repo, sha, scope+"/result.txt") != (decisions[peer]+"\n").encode("utf-8"):
+            raise BoardError("LIVE_GATE_FAILED", "Committed peer result differs from expected decision.")
+
+
 def main():
     p = argparse.ArgumentParser(description="Run a billable disposable Codex + Claude MCP trial.")
     p.add_argument("--root", required=True, type=Path, help="New private directory, not the Concord checkout")
     p.add_argument("--execute", required=True, action="store_true", help="Authorize four potentially billable provider commands")
     p.add_argument("--codex-model")
     p.add_argument("--claude-model")
+    p.add_argument("--expect-source", help="Require this exact reviewed Concord checkout commit")
     args = p.parse_args()
     root = args.root.resolve()
     repo = root / "source"
     decisions = {n: "FORMAT_" + secrets.token_hex(8) for n in ("alpha", "beta")}
     plan = plan_for(repo, decisions, {"codex": args.codex_model, "claude": args.claude_model})
     try:
+        source_revision = git(Path(__file__).resolve().parents[1], "rev-parse", "HEAD")
+        if args.expect_source is not None and (not SHA.fullmatch(args.expect_source) or args.expect_source != source_revision):
+            raise BoardError("SOURCE_REVISION_MISMATCH", "Concord checkout differs from the reviewed revision; no trial started.")
         validate_plan(plan)
         preflight(plan, True)
         root.mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -110,8 +133,18 @@ def main():
         git(repo, "commit", "-m", "base")
         base = git(repo, "rev-parse", "HEAD")
         result = supervise(plan, root / "run", allow_provider=True)
-        events = Board(root / "run/board.sqlite3").read_updates(limit=100)["events"]
+        board = Board(root / "run/board.sqlite3")
+        events, after = [], 0
+        while True:
+            page = board.read_updates(after=after, limit=100)
+            events.extend(page["events"])
+            if not page["has_more"]:
+                break
+            after = page["cursor"]
         summary = assess(result, events, decisions)
+        verify_committed_results(repo, result, decisions)
+        summary["committed_peer_bytes_verified"] = True
+        summary["source_revision"] = source_revision
         if git(repo, "rev-parse", "main") != base or git(repo, "status", "--porcelain"):
             raise BoardError("LIVE_GATE_FAILED", "Source repository unexpectedly changed.")
         summary["source_unchanged"] = True
