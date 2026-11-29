@@ -36,9 +36,9 @@ def validate_plan(plan):
         if not isinstance(w, dict) or set(w) != {"id", "scopes", "steps"}:
             raise BoardError("INVALID_PLAN", "Each worker needs id, scopes and steps.")
         name = _identifier(w["id"])
-        if name in ids:
+        if name.casefold() in ids:
             raise BoardError("INVALID_PLAN", "Worker IDs must be distinct.")
-        ids.add(name)
+        ids.add(name.casefold())
         scopes = scopes_for(w["scopes"])
         if any(overlaps(a, b) for a in scopes for b in assigned):
             raise BoardError("CLAIM_CONFLICT", "Worker scopes overlap. Revise the plan before starting.")
@@ -88,11 +88,11 @@ class RunState:
                 CREATE TABLE control (id INTEGER PRIMARY KEY CHECK(id=1), intent TEXT,
                     state TEXT, base TEXT, updated REAL);
                 CREATE TABLE worker (id TEXT PRIMARY KEY, state TEXT, step INTEGER,
-                    total INTEGER, pid INTEGER, code TEXT, elapsed REAL, commit_sha TEXT, scopes TEXT);
+                    total INTEGER, pid INTEGER, code TEXT, elapsed REAL, commit_sha TEXT, scopes TEXT, updated REAL);
             """)
             db.execute("INSERT INTO control VALUES (1,'run','starting',?,?)", (base, time.time()))
-            db.executemany("INSERT INTO worker VALUES (?,'pending',0,?,NULL,NULL,0,NULL,?)",
-                           [(w["id"], len(w["steps"]), json.dumps(scopes_for(w["scopes"]))) for w in workers])
+            db.executemany("INSERT INTO worker VALUES (?,'pending',0,?,NULL,NULL,0,NULL,?,?)",
+                           [(w["id"], len(w["steps"]), json.dumps(scopes_for(w["scopes"])),time.time()) for w in workers])
 
     def control(self, intent):
         if intent not in {"pause", "run", "stop"}:
@@ -120,7 +120,10 @@ class RunState:
     def snapshot(self):
         with self.connect() as db:
             db.execute("BEGIN")
-            state = dict(db.execute("SELECT * FROM control").fetchone())
+            row = db.execute("SELECT * FROM control").fetchone()
+            if row is None:
+                raise BoardError("RUN_INITIALIZING", "Run state is not ready yet. Retry status.")
+            state = dict(row)
             rows = [dict(r) for r in db.execute("SELECT * FROM worker ORDER BY id")]
         active = self.active()
         if not active and state["state"] != "finished":
@@ -152,8 +155,9 @@ class RunState:
 
     def worker(self, name, state, step, *, pid=None, code=None, elapsed=0, commit=None):
         with self.connect() as db:
-            db.execute("UPDATE worker SET state=?,step=?,pid=?,code=?,elapsed=?,commit_sha=? WHERE id=?",
-                       (state, step, pid, code, elapsed, commit, name))
+            db.execute("UPDATE worker SET state=?,step=?,pid=?,code=?,elapsed=?,commit_sha=?,updated=? WHERE id=? "
+                       "AND (state IS NOT ? OR step IS NOT ? OR pid IS NOT ? OR code IS NOT ? OR elapsed IS NOT ? OR commit_sha IS NOT ?)",
+                       (state, step, pid, code, elapsed, commit, time.time(), name, state, step, pid, code, elapsed, commit))
 
 
 def _exited(p):
@@ -193,8 +197,10 @@ def supervise(plan, root, *, allow_provider=False):
     """Execute a trusted plan once. Stage exit is the only pause checkpoint."""
     validate_plan(plan)
     preflight(plan, allow_provider)
+    from .inspection import review_plan
+    preview = review_plan(plan)
     root = Path(root).resolve()
-    manager = WorkspaceManager(plan["repository"], root / "worktrees", plan["run_id"])
+    manager = WorkspaceManager(plan["repository"], root / "worktrees", plan["run_id"], base_sha=preview["base"])
     if root == manager.repository or root in manager.repository.parents or manager.repository in root.parents:
         raise BoardError("INVALID_ROOT", "Run directory must be separate from the source repository.")
     try:
