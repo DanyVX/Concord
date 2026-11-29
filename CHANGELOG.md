@@ -2,6 +2,9 @@
 
 ## Unreleased — revamp
 
+### Sector 08
+- Suppress identical worker-state updates; paired installed-package overhead probe verifies idle call reduction, timestamps and resume.
+
 ### Sector 07
 - Add human-readable worker failures and structured integration failure evidence, safe status/JSON guidance, and shared create-only evidence persistence. No raw subprocess output retained.
 
