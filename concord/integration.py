@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import stat
 import sys
 import tempfile
 import time
@@ -65,11 +66,35 @@ def source_current(meta, repo):
         raise BoardError("SOURCE_MOVED", "Source branch changed since planning. Review a new run.")
 
 
+def verify_integration_tree(target, manager, sha):
+    """Reject state that can make checked-out bytes differ from the candidate."""
+    if (target.is_symlink() or not target.is_dir() or _common(target) != manager.common
+            or Path(_line(target, "rev-parse", "--show-toplevel")).resolve() != target
+            or _head(target) != sha
+            or _git(target, "symbolic-ref", "--quiet", "HEAD", allowed=(0,1)).returncode == 0):
+        raise BoardError("CANDIDATE_CHANGED", "Integration checkout no longer matches the detached tested commit.")
+    manager._clean(Workspace("integration", target, "", manager.base_sha))
+    flags = _git(target, "ls-files", "-v", "-z").stdout.split(b"\0")
+    if any(row[:1] == b"S" or row[:1].islower() for row in flags if row):
+        raise BoardError("HIDDEN_INDEX_STATE", "Integration index contains hidden paths. Preserve and inspect the candidate.")
+    if _git(target, "ls-files", "--others", "--ignored", "--exclude-standard", "-z").stdout:
+        raise BoardError("IGNORED_ARTIFACTS", "Ignored files remain in the integration checkout. Preserve and inspect; no automatic cleanup.")
+
+
+def verify_check_copy(path, expected):
+    try:
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 1024*1024 or digest(path.read_bytes()) != expected:
+            raise ValueError("check differs")
+    except (OSError, ValueError) as exc:
+        raise BoardError("CHECK_COPY_CHANGED", "A copied acceptance script changed or disappeared. Nothing was published.") from exc
+
+
 def check_command(path, cwd, timeout):
     from .supervisor import ENV_KEYS, _exited, _end_group, _group_members
     env = {k: v for k, v in os.environ.items() if k in ENV_KEYS}
     env["GIT_TERMINAL_PROMPT"] = "0"
-    p = subprocess.Popen([sys.executable, "-I", str(path)], cwd=cwd, env=env,
+    p = subprocess.Popen([sys.executable, "-I", "-B", str(path)], cwd=cwd, env=env,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, start_new_session=True)
     deadline = time.monotonic() + timeout
@@ -108,10 +133,10 @@ def integrate(run_dir):
                  "-c", "rerere.enabled=false", "merge", "--no-ff", "--no-edit", item["sha"])
         sha = _head(target)
         verify_pins(target, sha, meta["contracts"] + meta["checks"])
-        ws = Workspace("integration", target, "", meta["base"])
-        manager._clean(ws)
+        verify_integration_tree(target, manager, sha)
         protected.mkdir(mode=0o700)
         checks = []
+        copies = []
         for number, pin in enumerate(meta["checks"]):
             data = blob(manager.repository, meta["base"], pin["path"])
             if digest(data) != pin["sha256"]:
@@ -119,10 +144,12 @@ def integrate(run_dir):
             script = protected / (str(number) + ".py")
             script.write_bytes(data)
             script.chmod(0o400)
+            copies.append((script, pin["sha256"]))
+            verify_check_copy(script, pin["sha256"])
             check_command(script, target, pin["timeout"])
-            manager._clean(ws)
-            if _head(target) != sha:
-                raise BoardError("CANDIDATE_CHANGED", "Acceptance check changed the candidate commit; reject it.")
+            for copied, expected in copies:
+                verify_check_copy(copied, expected)
+            verify_integration_tree(target, manager, sha)
             checks.append({"path": pin["path"], "sha256": pin["sha256"], "passed": True})
         _, _, current = context(root)
         if candidates != current:
@@ -160,11 +187,9 @@ def publish(run_dir, approved_sha):
                 or result["contracts"] != meta["contracts"] or result["checks"] != expected_checks):
             raise BoardError("APPROVAL_MISMATCH", "Approve the exact current candidate with its matching test evidence.")
         target = root / "integration"
-        if (target.is_symlink() or not target.is_dir() or _common(target) != manager.common
-                or Path(_line(target, "rev-parse", "--show-toplevel")).resolve() != target
-                or _head(target) != approved_sha):
-            raise BoardError("CANDIDATE_CHANGED", "Integration worktree changed after testing.")
-        manager._clean(Workspace("integration", target, "", meta["base"]))
+        verify_integration_tree(target, manager, approved_sha)
+        for number, pin in enumerate(meta["checks"]):
+            verify_check_copy(root / "acceptance" / (str(number)+".py"), pin["sha256"])
         verify_pins(target, approved_sha, meta["contracts"] + meta["checks"])
         ref = "refs/heads/concord-review/" + manager.run_id
         # Git transaction verifies the original branch and creates a fresh ref together.
