@@ -3,14 +3,17 @@ import json
 import os
 from pathlib import Path
 import signal
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 from test_workspaces import init_repo, git
-from concord import Board
+from concord import Board, BoardError
+from concord.supervisor import RunState, supervise
 
 
 class SupervisorTests(unittest.TestCase):
@@ -207,6 +210,44 @@ class SupervisorTests(unittest.TestCase):
         self.assertIn(state, {"gone", "Z", "X"})
         self.assertEqual(git(self.run_dir / "worktrees/alpha", "rev-parse", "HEAD"), self.base)
         self.assert_main()
+
+    def test_partial_startup_state_returns_actionable_error(self):
+        self.run_dir.mkdir()
+        state=RunState(self.run_dir)
+        for existing in (False, True):
+            if existing:
+                state.path.touch()
+            for cmd in ("status","recover","pause"):
+                r=self.cli(cmd,self.run_dir,"--json",check=False)
+                self.assertEqual(r.returncode,2)
+                self.assertEqual(json.loads(r.stderr)["error"],"RUN_INCOMPLETE")
+            self.assertEqual(state.path.exists(),existing)
+        self.assert_main()
+
+    def test_startup_failure_after_state_init_preserves_recovery_evidence(self):
+        plan=self.plan([self.commit("backend")],[self.commit("frontend")])
+        with patch("concord.supervisor.Board",side_effect=OSError("injected startup failure")):
+            with self.assertRaises(OSError):
+                supervise(plan,self.run_dir)
+        self.assertTrue((self.run_dir/"run.json").is_file())
+        self.assertFalse((self.run_dir/"worktrees").exists())
+        result=RunState(self.run_dir).snapshot()
+        self.assertEqual(result["run"]["state"],"recovery_required")
+        self.assertFalse(result["supervisor_active"])
+        self.assertEqual([w["state"] for w in result["workers"]],["unknown"]*2)
+        self.assert_main()
+
+    def test_runtime_initialization_rolls_back_partial_schema(self):
+        self.run_dir.mkdir()
+        state=RunState(self.run_dir)
+        row={"id":"same","scopes":["backend"],"steps":[self.commit("backend")]}
+        with self.assertRaises(sqlite3.IntegrityError):
+            state.initialize([row,row],self.base)
+        with sqlite3.connect(state.path) as db:
+            self.assertEqual(db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall(),[])
+        with self.assertRaises(BoardError) as ctx:
+            state.snapshot()
+        self.assertEqual(ctx.exception.code,"RUN_INCOMPLETE")
 
     def test_environment_secrets_not_inherited(self):
         key = "CONCORD_TEST_SECRET"
