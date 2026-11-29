@@ -119,16 +119,16 @@ def coordinated(repo,root,plan_workers):
 
 def trial(root,source,base,scenario,value,condition,repetition):
     root.mkdir()
-    _git(root,"clone","--no-hardlinks",str(source),str(root/"source"))
     repo=root/"source"
-    configure(repo)
-    if _head(repo)!=base:
-        raise BoardError("BASE_MISMATCH","Matched trial base changed during fixture cloning.")
     start=time.monotonic()
     success=False
     failure=None
     candidate=None
     try:
+        _git(root,"clone","--no-hardlinks",str(source),str(repo))
+        configure(repo)
+        if _head(repo)!=base:
+            raise BoardError("BASE_MISMATCH","Matched trial base changed during fixture cloning.")
         ws=workers(scenario,value)
         candidate=coordinated(repo,root,ws) if condition=="C" else baseline(repo,root,base,condition,ws)
         success=True
@@ -137,11 +137,14 @@ def trial(root,source,base,scenario,value,condition,repetition):
     except (OSError,ValueError,subprocess.SubprocessError) as exc:
         failure="INFRASTRUCTURE_"+type(exc).__name__.upper()
     elapsed=time.monotonic()-start
-    unchanged=_head(repo)==base and not _git(repo,"status","--porcelain=v1","-z","--untracked-files=all").stdout
+    try:
+        unchanged=repo.is_dir() and _head(repo)==base and not _git(repo,"status","--porcelain=v1","-z","--untracked-files=all").stdout
+    except (BoardError,OSError):
+        unchanged=False
     expected=scenario=="independent" or (scenario=="coupled" and condition!="B")
     matched=unchanged and (success if expected else not success and failure=="CHECK_FAILED")
     return {"provenance":PROVENANCE,"scenario":scenario,"repetition":repetition,"condition":condition,
-            "base_sha":base,"candidate_sha":candidate,"verified_success":success,"error":failure,
+            "base_sha":base,"scripted_backend_decision":value,"candidate_sha":candidate,"verified_success":success,"error":failure,
             "expected_success":expected,"expectation_met":bool(matched),"source_unchanged":bool(unchanged),
             "elapsed_seconds":round(elapsed,6),"tokens":None,"cost_usd":None,"human_minutes":None,
             "repair_seconds":None,"provider_calls":0,"published":False}
