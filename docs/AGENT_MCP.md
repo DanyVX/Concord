@@ -33,7 +33,7 @@ python -m examples.live_provider_trial --root /tmp/concord-live-trial-new --exec
 ```
 Optional --codex-model and --claude-model select documented model identifiers. The runner generates independent inert decision values, runs both providers in parallel, observes tool reads, verifies peer acknowledgements at the next synchronized checkpoint, validates actual scoped file content and commit histories, and asserts source main is unchanged. Only minimal summary evidence is printed. Retain private failure evidence and report the reason; do not rerun automatically.
 
-**Acceptance:** actual authenticated provider command intervals overlap; both peer values are exchanged through MCP and correctly written to their assigned files; both candidates pass scope checks; source repository remains unchanged. Record exact tested revision, CLI versions, model selections, minimal verified summary, costs if available and limitations. A successful trial is feasibility evidence, not an integration, benchmark or usability claim.
+**Acceptance:** actual authenticated provider command intervals overlap; both peer values are exchanged through MCP and correctly written to their assigned files; both candidates pass scope checks; source repository remains unchanged. Record exact tested revision, CLI versions, model selections, minimal verified summary, costs if available and limitations. The GitHub workflow requires reviewed_sha matching the main dispatch revision; the trial independently verifies committed peer bytes. See LIVE_TRIAL.md. A successful trial is feasibility evidence, not an integration, benchmark or usability claim.
 
 ## Sources consulted
 - https://learn.chatgpt.com/docs/non-interactive-mode
