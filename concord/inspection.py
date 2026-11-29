@@ -1,6 +1,7 @@
 """Read-only human-facing views. Reports are not proof of completed work."""
 from contextlib import closing
 from datetime import datetime, timezone
+import hashlib
 import json
 from pathlib import Path
 import sqlite3
@@ -22,7 +23,7 @@ def review_plan(plan):
     base = _head(repo)
     branch = _git(repo, "symbolic-ref", "--quiet", "HEAD", allowed=(0, 1))
     source_ref = branch.stdout.decode("utf-8").strip() if branch.returncode == 0 else None
-    return {
+    preview = {
         "repository": str(repo), "base": base, "source_ref": source_ref,
         "contracts": pins(repo, base, plan.get("contracts", [])),
         "checks": pins(repo, base, plan.get("checks", [])),
@@ -31,6 +32,10 @@ def review_plan(plan):
         "integration_configured": bool(source_ref and plan.get("contracts") and plan.get("checks")),
         "source_dirty": bool(_git(repo, "status", "--porcelain=v1", "-z", "--untracked-files=all").stdout),
     }
+    approved = {"plan": plan, "repository": preview["repository"], "base": base,
+                "source_ref": source_ref, "contracts": preview["contracts"], "checks": preview["checks"]}
+    preview["fingerprint"] = hashlib.sha256(json.dumps(approved, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return preview
 
 
 def activity(root, after=0, limit=20, *, details=False):
@@ -72,8 +77,8 @@ def integration_view(root, meta):
             raise ValueError("invalid evidence")
         repo=meta["repository"]
         ref="refs/heads/concord-review/"+meta["run_id"]
-        existing=_git(repo,"show-ref","--verify","--hash",ref,allowed=(0,1,128))
-        published=existing.returncode==0 and existing.stdout.decode().strip()==sha
+        existing=_git(repo,"show-ref","--verify","--quiet",ref,allowed=(0,1))
+        published=existing.returncode==0 and _line(repo,"rev-parse","--verify",ref)==sha
         state="published_for_review" if published else "recorded_checks_passed"
         if existing.returncode==0 and not published:
             state="review_ref_changed"
