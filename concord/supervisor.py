@@ -193,12 +193,14 @@ def _end_group(p):
     return not lingering
 
 
-def supervise(plan, root, *, allow_provider=False):
+def supervise(plan, root, *, allow_provider=False, expect_plan=None):
     """Execute a trusted plan once. Stage exit is the only pause checkpoint."""
     validate_plan(plan)
     preflight(plan, allow_provider)
     from .inspection import review_plan
     preview = review_plan(plan)
+    if expect_plan is not None and expect_plan != preview['fingerprint']:
+        raise BoardError('PLAN_CHANGED', 'The manifest or pinned base changed since review. Run plan again before approving.')
     root = Path(root).resolve()
     manager = WorkspaceManager(plan["repository"], root / "worktrees", plan["run_id"], base_sha=preview["base"])
     if root == manager.repository or root in manager.repository.parents or manager.repository in root.parents:
