@@ -9,58 +9,15 @@ import sqlite3
 import subprocess
 import time
 
-from .board import Board, BoardError, scopes_for, overlaps
-from .workspaces import WorkspaceManager, _identifier
+from .board import Board, BoardError, scopes_for
+from .workspaces import WorkspaceManager
 from .checkpoint import Checkpoint
-from .contracts import validate_specs, save_run
-from .providers import preflight, provider_argv, provider_environment, validate_provider_step
+from .contracts import save_run
+from .providers import preflight, provider_argv, provider_environment
+from .planning import validate_plan, review_plan  # legacy validate_plan import remains supported
 
 TERMINAL = {"scope_checked", "failed", "stopped", "timed_out", "recovery_required"}
 ENV_KEYS = {"PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR"}
-
-
-def validate_plan(plan):
-    if (not isinstance(plan, dict) or not {"repository", "run_id", "workers"} <= set(plan)
-            or set(plan) - {"repository", "run_id", "workers", "synchronize_checkpoints", "contracts", "checks"}):
-        raise BoardError("INVALID_PLAN", "Provide repository, run_id and two workers.")
-    if not isinstance(plan["repository"], str) or not plan["repository"]:
-        raise BoardError("INVALID_PLAN", "Provide a repository path.")
-    _identifier(plan["run_id"])
-    if type(plan.get("synchronize_checkpoints", False)) is not bool:
-        raise BoardError("INVALID_PLAN", "synchronize_checkpoints must be true or false.")
-    workers = plan["workers"]
-    if not isinstance(workers, list) or len(workers) != 2:
-        raise BoardError("INVALID_PLAN", "Exactly two workers are supported.")
-    ids, assigned = set(), []
-    for w in workers:
-        if not isinstance(w, dict) or set(w) != {"id", "scopes", "steps"}:
-            raise BoardError("INVALID_PLAN", "Each worker needs id, scopes and steps.")
-        name = _identifier(w["id"])
-        if name.casefold() in ids:
-            raise BoardError("INVALID_PLAN", "Worker IDs must be distinct.")
-        ids.add(name.casefold())
-        scopes = scopes_for(w["scopes"])
-        if any(overlaps(a, b) for a in scopes for b in assigned):
-            raise BoardError("CLAIM_CONFLICT", "Worker scopes overlap. Revise the plan before starting.")
-        assigned.extend(scopes)
-        if not isinstance(w["steps"], list) or not 1 <= len(w["steps"]) <= 32:
-            raise BoardError("INVALID_PLAN", "Provide 1 to 32 checkpoint steps per worker.")
-        for step in w["steps"]:
-            if not isinstance(step, dict) or type(step.get("timeout")) is not int or not 1 <= step["timeout"] <= 3600:
-                raise BoardError("INVALID_PLAN", "Each step needs a timeout of 1–3600 seconds.")
-            if "provider" in step:
-                validate_provider_step(step)
-            else:
-                if set(step) != {"argv", "timeout"}:
-                    raise BoardError("INVALID_PLAN", "Each command step needs argv and timeout.")
-                argv = step["argv"]
-                if (not isinstance(argv, list) or not 1 <= len(argv) <= 128
-                        or any(not isinstance(a, str) or not a or "\0" in a or len(a) > 16000 for a in argv)):
-                    raise BoardError("INVALID_PLAN", "Use a nonempty argument array.")
-    if plan.get("synchronize_checkpoints") and len({len(w["steps"]) for w in workers}) != 1:
-        raise BoardError("INVALID_PLAN", "Synchronized workers need equal numbers of steps.")
-    validate_specs(plan.get("contracts", []), plan.get("checks", []), assigned)
-    return plan
 
 
 class RunState:
@@ -197,7 +154,6 @@ def supervise(plan, root, *, allow_provider=False, expect_plan=None):
     """Execute a trusted plan once. Stage exit is the only pause checkpoint."""
     validate_plan(plan)
     preflight(plan, allow_provider)
-    from .inspection import review_plan
     preview = review_plan(plan)
     if expect_plan is not None and expect_plan != preview['fingerprint']:
         raise BoardError('PLAN_CHANGED', 'The manifest or pinned base changed since review. Run plan again before approving.')

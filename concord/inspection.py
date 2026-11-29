@@ -1,41 +1,13 @@
 """Read-only human-facing views. Reports are not proof of completed work."""
 from contextlib import closing
 from datetime import datetime, timezone
-import hashlib
 import json
 from pathlib import Path
 import sqlite3
 
 from .board import BoardError, REPORT_TYPES
-from .contracts import pins
+from .planning import review_plan  # legacy review_plan import remains supported
 from .workspaces import SHA, _git, _head, _line
-
-
-def review_plan(plan):
-    """Inspect real repository and pinned inputs without creating workspaces."""
-    from .supervisor import validate_plan
-    validate_plan(plan)
-    repo = Path(plan["repository"]).resolve()
-    if not repo.is_dir():
-        raise BoardError("INVALID_REPOSITORY", "Choose an existing Git repository root.")
-    if Path(_line(repo, "rev-parse", "--show-toplevel")).resolve() != repo:
-        raise BoardError("INVALID_REPOSITORY", "Choose the repository root, not a subdirectory.")
-    base = _head(repo)
-    branch = _git(repo, "symbolic-ref", "--quiet", "HEAD", allowed=(0, 1))
-    source_ref = branch.stdout.decode("utf-8").strip() if branch.returncode == 0 else None
-    preview = {
-        "repository": str(repo), "base": base, "source_ref": source_ref,
-        "contracts": pins(repo, base, plan.get("contracts", [])),
-        "checks": pins(repo, base, plan.get("checks", [])),
-        "providers": sorted({s["provider"] for w in plan["workers"] for s in w["steps"] if "provider" in s}),
-        "maximum_command_seconds": sum(s["timeout"] for w in plan["workers"] for s in w["steps"]),
-        "integration_configured": bool(source_ref and plan.get("contracts") and plan.get("checks")),
-        "source_dirty": bool(_git(repo, "status", "--porcelain=v1", "-z", "--untracked-files=all").stdout),
-    }
-    approved = {"plan": plan, "repository": preview["repository"], "base": base,
-                "source_ref": source_ref, "contracts": preview["contracts"], "checks": preview["checks"]}
-    preview["fingerprint"] = hashlib.sha256(json.dumps(approved, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    return preview
 
 
 def activity(root, after=0, limit=20, *, details=False):

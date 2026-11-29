@@ -1,25 +1,65 @@
-# Architecture — proposed
+# Concord — as-built architecture (alpha)
 
-Human / CLI -> coordinator -> SQLite
-                         -> agent adapters -> two private Git worktrees
-                         -> integration worktree -> checks -> human approval
+The original architectural proposal is historical. This map describes the implementation and deliberately excludes unimplemented task graphs, lease expiry, automatic takeover and generalized orchestration.
 
-The coordinator owns state; Git owns code; acceptance checks supply evidence. MCP is an adapter, not the security boundary.
+```text
+Human / CLI
+  |-- planning (manifest, Git base, pins, fingerprint)
+  |-- supervisor (two cooperative subprocesses)
+  |     |-- Board / SQLite (scopes, tokens, events)
+  |     |-- RunState / SQLite (observed lifecycle, control intent)
+  |     |-- WorkspaceManager / Git (per-worker branches/worktrees)
+  |     |-- provider launchers (experimental)
+  |     +-- frozen checkpoint inbox/outbox / SQLite
+  |           +-- worker CLI or MCP (read snapshot, buffer report)
+  |-- inspection (read-only event/status presentation)
+  |-- integration (quiescent histories + current reservations + pins)
+  |     +-- detached integration worktree -> trusted checks
+  |          -> exact commit approval -> create-only local review ref
+  +-- demo / scripted benchmark (disposable fixtures)
+```
 
-## State
-Runs, agents, tasks, dependencies, reservations, contracts, events, submissions and check results. Mutations and append-only events share one short SQLite transaction. Use WAL, busy timeout, version checks and idempotency keys. Normalize paths and check ancestor/descendant overlaps.
+## Boundaries and authority
 
-## Lifecycle
-Pending -> reserved -> running -> submitted -> validating -> awaiting approval -> accepted. Blocked, failed, rejected and recovery states are explicit. An expired reservation becomes suspect; reassignment requires confirmed termination or voluntary release. Fencing generations reject stale submissions.
+| Store or module | Owns | Does not prove |
+|---|---|---|
+| planning.py | Pure manifest validation; read-only review of base and pins; fingerprint | Execution permission, successful run |
+| board.py / board.sqlite3 | Allowed scopes, atomic reservations and tokens, ordered event evidence | Filesystem isolation or semantic correctness |
+| supervisor.py / runtime.sqlite3 | Observed worker lifecycle and human intent; process-group supervision | Heartbeat after supervisor loss |
+| checkpoint.py / per-step SQLite | Immutable snapshot and bounded buffered reports; seal/discard | Truth of agent claims or model compliance |
+| workspaces.py / Git | Worktree identity, immutable commits, audited paths across linear history | Correct behavior or security isolation |
+| contracts.py / run.json | Base, source ref, pinned contract/check hashes | Semantic compatibility |
+| integration.py / integration-result.json | Recorded pinned check outcomes for candidate commit | Human acceptance, stable product correctness |
+| Git review ref | Actual publication of review candidate | Main merge or acceptance |
+| inspection.py | Read-only projection and next action | Freshness beyond recorded evidence |
+| benchmark.py | Scripted outcomes and elapsed time | Model performance or usability |
 
-## Proposed agent operations
-get_status; claim_scope; renew_claims; release_claims; read_updates; publish_event; report_blocker; submit_work. Identity is provisioned by the supervisor. Administrative actions are separate.
+Git and SQLite are separate authorities, not a distributed atomic transaction. Run metadata and checkpoint stores are accessible to the same OS user. Quiesce workers and serialize administrative operations. No automatic ownership takeover.
 
-## Integration
-Validate actual diff paths and immutable commit IDs. Check contract versions, combine in disposable worktree, execute acceptance tests, preserve failures. Publish only after human approval and target-head verification. Never silently repair or force-push.
+## Lifecycle and interfaces
 
-## Threat model
-Cooperative local workers; accidental interference and untrusted peer text. Same-user unrestricted shell access defeats filesystem and database boundaries. Use disposable repositories, limited credentials and existing client sandbox controls. Strong OS isolation is deferred; do not claim adversarial security.
+A reviewed plan contains exactly two disjoint worker scopes and bounded command steps; synchronized mode requires equal step counts. Runtime states include pending, running, checkpoint, waiting_for_peer, paused, scope_checked, failed, stopped, timed_out and recovery_required. Run intent is separate from observed state; pause is cooperative at command exit, stop interrupts writes. A scope-checked submission is not integrated or accepted. Integration records awaiting_approval; publication creates a local review branch for the exact checked SHA. Main is not automatically changed.
 
-## Open decisions
-Native Windows versus WSL2, client checkpoint capabilities, process termination semantics, runtime isolation, and available cost telemetry require hands-on validation.
+The worker MCP exposes only get_checkpoint and publish_report; CLI fallback has equivalent read/report functions. No ownership, approval, execution or admin tool is exposed. Provider adapters use explicit opt-in and credential preflight; authenticated compatibility is unverified (#11). Checkpoints do not inject unsolicited mid-command context; backlog limitations are tracked in A-003.
+
+## Requirement traceability
+
+| Requirement | Current implementation and tests | Limit |
+|---|---|---|
+| FR-01 | workspaces.py; test_workspaces | Git separation, not sandbox |
+| FR-02 | planning.py, supervisor.py; test_planning, test_supervisor | Manual split and optional stage synchronization, no DAG |
+| FR-03 | board.py; test_board | Advisory scope ownership |
+| FR-04 | checkpoint.py, board.py, mcp_server.py; test_agent_mcp | Bounded fixed snapshots; A-003 |
+| FR-05 | contracts.py; test_integration | New plan for revisions; hashes not semantics |
+| FR-06 | supervisor.py, inspection.py, CLI; test_supervisor, test_human_interface | Cooperative processes; startup/recovery A-004 |
+| FR-07 | workspaces.py, integration.py; test_workspaces, test_integration | Revalidate quiescent history; A-005 |
+| FR-08 | integration.py; test_integration | Explicit local review publication only |
+| FR-09 | benchmark.py and checkpoint timing; test_benchmark | Scripted metrics; real usage/human telemetry outstanding |
+
+## Sector 02 design decision
+
+Extract validate_plan and review_plan to planning.py to remove the supervisor-to-inspection dependency and keep standalone planning importable without process supervision. Preserve legacy function imports and fingerprints. Keep module boundaries otherwise: a broad rewrite, new database, framework or plugin registry is unjustified. Standard-library core, Git/Linux process facilities and optional pinned MCP SDK. No new dependencies.
+
+## Threat model and deferred work
+
+See SECURITY.md and AUDIT.md. Cooperative local trusted workers only. No OS-level hostile-worker isolation, automatic leases, distributed execution, generalized dependency scheduler, full GUI or real performance claim. Independent security/HCI review, actual providers and scored comparative trials remain external gates. Current known gaps have dedicated sectors; static architecture review does not establish absence of defects.
