@@ -23,3 +23,7 @@ The output contains `trials.jsonl` (append-only during execution, flushed per co
 ## Real study remains separate
 
 Follow [EVALUATION.md](EVALUATION.md). Before scored trials freeze the task set, budgets, model/client versions, base SHAs, checks, randomization and failure policy. Use authorized real sessions, equal initial information and multiple repetitions. The synthetic harness verifies machinery and failure accounting only; its data must never be pooled with real model results. Report all failures, per-task distributions, uncertainty, missing telemetry and independent HCI findings.
+
+## Supervisor transaction probe
+
+The overhead workflow compares installed Sector 07 and Sector 08 packages on one runner, using the same probe script. Three 0.6-second paused intervals count actual `RunState.worker` calls and require unchanged persisted timestamps and successful resume. Candidate intervals must have zero redundant calls. Each variant also runs 27 scripted smoke trials with identical seeds and expected outcomes. Baseline-first timing order and runner noise limit interpretation; this is an operation-count optimization, not a real-agent speedup claim.

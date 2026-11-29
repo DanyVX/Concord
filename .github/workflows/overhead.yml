@@ -1,0 +1,53 @@
+name: Supervisor overhead comparison
+on:
+  pull_request:
+    paths:
+      - 'concord/supervisor.py'
+      - 'examples/overhead_probe.py'
+      - '.github/workflows/overhead.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'concord/supervisor.py'
+      - 'examples/overhead_probe.py'
+      - '.github/workflows/overhead.yml'
+permissions:
+  contents: read
+jobs:
+  paired-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 45f621341f59afbdc615cce05cef6f8f35be0dbb
+          path: baseline
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Install matched packages in independent environments
+        run: |
+          for variant in baseline candidate; do
+            python -m venv "$RUNNER_TEMP/$variant-venv"
+            "$RUNNER_TEMP/$variant-venv/bin/pip" install "./$variant"
+          done
+      - name: Run repeated baseline and candidate probes on the same runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/overhead"
+          probe="$GITHUB_WORKSPACE/candidate/examples/overhead_probe.py"
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/baseline-venv/bin/python" -I "$probe" --label baseline | tee "$RUNNER_TEMP/overhead/baseline.json"
+          "$RUNNER_TEMP/candidate-venv/bin/python" -I "$probe" --label candidate --assert-idle | tee "$RUNNER_TEMP/overhead/candidate.json"
+      - name: Upload scripted comparison evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: supervisor-overhead-comparison
+          retention-days: 14
+          path: ${{ runner.temp }}/overhead/*.json

@@ -189,6 +189,16 @@ def supervise(plan, root, *, allow_provider=False, expect_plan=None):
         board = Board(root / "board.sqlite3")
         live, index, totals, tokens, done, workspaces = {}, {}, {}, {}, set(), {}
         checkpoints, cursors = {}, {}
+        last_updates = {}
+
+        def update_worker(name, status, step, **details):
+            # One supervisor owns worker transitions. Repeated polling of the
+            # same pause/wait state need not acquire another SQLite write lock.
+            current = (status, step, details)
+            if last_updates.get(name) != current:
+                state.worker(name, status, step, **details)
+                last_updates[name] = current
+
         run_start = time.monotonic()
         try:
             for w in plan["workers"]:
@@ -226,7 +236,7 @@ def supervise(plan, root, *, allow_provider=False, expect_plan=None):
                         else:
                             snapshot, reports, reads = checkpoints[n].seal()
                             if plan.get("synchronize_checkpoints") and reads and snapshot["has_more"]:
-                                state.worker(n, "failed", i, code="CHECKPOINT_UNREAD_PAGES", elapsed=totals[n])
+                                update_worker(n, "failed", i, code="CHECKPOINT_UNREAD_PAGES", elapsed=totals[n])
                                 done.add(n)
                                 continue
                             board.commit_checkpoint(n, i, snapshot, reports, reads,
@@ -235,29 +245,29 @@ def supervise(plan, root, *, allow_provider=False, expect_plan=None):
                             if reads:
                                 cursors[n] = snapshot["cursor"]
                             index[n] += 1
-                            state.worker(n, "checkpoint", index[n], elapsed=totals[n])
+                            update_worker(n, "checkpoint", index[n], elapsed=totals[n])
                             continue
                         checkpoints[n].discard()
-                        state.worker(n, result, i, code=code, elapsed=totals[n])
+                        update_worker(n, result, i, code=code, elapsed=totals[n])
                         done.add(n)
                         continue
                     if intent == "stop":
-                        state.worker(n, "stopped", i, code="STOP_REQUESTED", elapsed=totals[n])
+                        update_worker(n, "stopped", i, code="STOP_REQUESTED", elapsed=totals[n])
                         done.add(n)
                     elif intent == "pause":
-                        state.worker(n, "paused", i, elapsed=totals[n])
+                        update_worker(n, "paused", i, elapsed=totals[n])
                     elif plan.get("synchronize_checkpoints") and any(j < i for other, j in index.items() if other != n):
                         if any(other in done and j < i for other, j in index.items() if other != n):
-                            state.worker(n, "failed", i, code="PEER_CHECKPOINT_FAILED", elapsed=totals[n])
+                            update_worker(n, "failed", i, code="PEER_CHECKPOINT_FAILED", elapsed=totals[n])
                             done.add(n)
                         else:
-                            state.worker(n, "waiting_for_peer", i, elapsed=totals[n])
+                            update_worker(n, "waiting_for_peer", i, elapsed=totals[n])
                     elif i == len(w["steps"]):
                         try:
                             submission = manager.submit(board, n, tokens[n])
-                            state.worker(n, "scope_checked", i, elapsed=totals[n], commit=submission.commit_sha)
+                            update_worker(n, "scope_checked", i, elapsed=totals[n], commit=submission.commit_sha)
                         except BoardError as exc:
-                            state.worker(n, "failed", i, code=exc.code, elapsed=totals[n])
+                            update_worker(n, "failed", i, code=exc.code, elapsed=totals[n])
                         done.add(n)
                     else:
                         # Re-read control immediately before dispatch; an already
@@ -282,11 +292,11 @@ def supervise(plan, root, *, allow_provider=False, expect_plan=None):
                                                  stderr=subprocess.DEVNULL, start_new_session=True)
                         except OSError:
                             cp.discard()
-                            state.worker(n, "failed", i, code="LAUNCH_FAILED", elapsed=totals[n])
+                            update_worker(n, "failed", i, code="LAUNCH_FAILED", elapsed=totals[n])
                             done.add(n)
                             continue
                         live[n] = (p, time.monotonic())
-                        state.worker(n, "running", i, pid=p.pid, elapsed=totals[n])
+                        update_worker(n, "running", i, pid=p.pid, elapsed=totals[n])
                 time.sleep(.03)
             state.run_state("finished")
         except BaseException:

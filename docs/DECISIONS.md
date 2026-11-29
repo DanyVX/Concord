@@ -32,3 +32,6 @@ Require detached exact SHA, clean index/worktree including ignored artifacts and
 
 ### D-014 — Structured diagnostics instead of raw transcripts
 Persist bounded semantic failure data, not raw subprocess output. Shared atomic create-only JSON writer avoids duplicated evidence implementation. User receives reason and next step; no secret-bearing logs by default. Full opt-in raw diagnostics deferred pending a safe design and user evidence.
+
+### D-015 — Suppress identical state transactions
+Cache only last successful worker update per supervisor, including details. Meaningful transitions remain persisted. Prefer a measured operation-count reduction over scheduling changes or batching that could compromise observed lifecycle. Paired probe measures idle transaction attempts and confirms resume and scripted outcomes.
