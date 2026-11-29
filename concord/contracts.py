@@ -1,13 +1,11 @@
 """Immutable contract and check pins selected by a trusted supervisor."""
 import hashlib
-import json
-import os
-import tempfile
 import re
 from pathlib import Path
 
 from .board import BoardError, normalize, overlaps
 from .workspaces import _git
+from .evidence import write_evidence
 
 
 def validate_specs(contracts, checks, scopes):
@@ -72,13 +70,5 @@ def save_run(root, manager, plan, *, preview=None):
         if preview["base"] != data["base"] or preview["source_ref"] != data["source_ref"] or preview["contracts"] != data["contracts"] or preview["checks"] != data["checks"]:
             raise BoardError("PLAN_CHANGED", "Source reference or protected inputs changed after review; no workers were started.")
     path = Path(root) / "run.json"
-    fd, temporary = tempfile.mkstemp(prefix=".run-descriptor-", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as file:
-            json.dump(data, file, sort_keys=True)
-            file.flush()
-            os.fsync(file.fileno())
-        os.link(temporary, path)
-    finally:
-        Path(temporary).unlink(missing_ok=True)
+    write_evidence(path, data)
     return data
