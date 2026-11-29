@@ -26,5 +26,5 @@ Trusted cooperative Linux processes only. Worktrees and process groups are not a
 When external resources are available, complete the open gates, record evidence, fix and retest findings, then review release and licensing. Do not substitute scripted results for live evidence.
 
 
-## Revamp — Sector 03
-Sector 02 accepted at 9ce2b4db71fe998242dd5532d563905fc9315e5a ([PR #25](https://github.com/DanyVX/Concord/pull/25), [CI 46234987833](https://github.com/DanyVX/Concord/actions/runs/46234987833)): 75 tests each and installed preview. Sector 03 issue #26: common Git metadata guard, inherited Git override regression, CI action pins and security boundaries. Candidate awaiting exact-head and main CI. A-001 branch protection needs owner permissions (403; no connector action); no setting changed. Next eligible task: Sector 04 checkpoint delivery and startup/recovery fault injection. External #11/#15/#18 unchanged.
+## Revamp — Sector 04
+Sector 03 accepted at 48542b2ad50b396089b29617ed94741dd2490f0f ([PR #27](https://github.com/DanyVX/Concord/pull/27), [CI 46235282581](https://github.com/DanyVX/Concord/actions/runs/46235282581)): 77 tests each and preview. Owner-only main protection remains A-001. Sector 04 issue #28: frozen pagination, synchronized cursor evidence, startup recovery and atomic initialization. Candidate awaits exact-head and main CI. Next eligible task: Sector 05 provider/MCP and current live-workflow evidence; real credentials remain external #11. #15/#18 unchanged.
