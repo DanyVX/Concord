@@ -14,3 +14,6 @@ Add a new entry only for a meaningful architectural or scope decision. Include a
 
 ### D-008 — Focus over feature parity (Sector 01)
 Retain the two-worker CLI as an experimental comparison framework. Foremerge, Dibs, Grit, Shard and AgentXFlow overlap materially; adopting an existing tool is a valid alternative if real trials show insufficient value. Reject broad feature parity, automatic merge and speculative semantic scheduling. Keep human approval, checkpoint boundaries and evidence-based evaluation as design constraints, not uniqueness claims. Source pins and unknowns in RESEARCH.md. External competitor execution and empirical claims remain deferred under #18.
+
+### D-009 — Independent planning boundary
+Move validation and read-only plan review into planning.py; preserve legacy imports and fingerprint semantics. Remove duplicate CLI validation. This avoids the supervisor/inspection import cycle without introducing an abstraction layer or new dependency. Keep separate Git/SQLite authorities and other module boundaries; no broad rewrite. Regression and isolated-import tests establish the boundary.
