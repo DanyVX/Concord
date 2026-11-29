@@ -2,6 +2,9 @@
 
 ## Unreleased — revamp
 
+### Sector 06
+- Guard integration against ignored artifacts, hidden index flags, attached or moved checkout and copied-check drift. Require pristine candidate and hash evidence at publication. Preserve failed output; no cleanup.
+
 ### Sector 05
 - Bind authorized live trials to an explicitly reviewed current main SHA instead of stale source; verify exact candidate commits and peer bytes. Credential-free gate regressions; live model test remains deferred.
 

@@ -19,3 +19,6 @@ Review the exact candidate and checks between commands. Integration verifies act
 
 ## Test
 `python -m unittest discover -s tests -v` after installing `.[mcp]`. Real Git disposable tests include clean merge with incompatible behavior, stale ownership, moved branches, dirty candidates, protected paths, failed/time-limited checks and explicit publication.
+
+## Candidate and check integrity (Sector 06)
+Integration requires the exact detached Git checkout from this repository before and after each successful check and again before publication. Hidden assume-unchanged/skip-worktree index flags and ignored output files are rejected; ordinary dirty/untracked files remain rejected. Checks run with isolated Python and bytecode writes disabled. Each copied regular check script is hash-verified immediately before execution, after successful execution (including previous copies) and before publication. Check scripts must leave the integration checkout pristine; place intentional temporary output outside it and manage it explicitly. No destructive cleanup or automatic retry. These guards detect persistent cooperative drift, not transient same-user tampering, malicious scripts or a cryptographic sandbox.

@@ -26,3 +26,6 @@ Freeze a bounded 2048-event inbox (greater than maximum events from two 32-step 
 
 ### D-012 — Bind live evidence to reviewed dispatch revision
 Replace stale fixed source pin with explicit full reviewed SHA matching main dispatch event; checkout is immutable and verified before secrets. Keep pinned CLI versions and main-only environment, explicit billing consent. Verify candidate Git bytes independently and reject duplicate or missing worker evidence. No automatic paid trial or subscription-auth assumptions.
+
+### D-013 — Pristine integration checkout and copied check integrity
+Require detached exact SHA, clean index/worktree including ignored artifacts and no hidden index flags. Check copied regular script hashes around execution and before publication; use -B to prevent Python cache drift. Reject rather than silently clean. This intentionally narrows check output behavior; trusted scripts may use separately managed temporary directories. Avoid per-check duplicate worktrees or unsupported adversarial guarantees.
