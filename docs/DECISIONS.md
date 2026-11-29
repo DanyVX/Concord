@@ -11,3 +11,6 @@
 | D-007 | No paid calls, credential provisioning, license or stable release decision | Owner has no API keys; deferred external gates #11/#15/#18 remain explicit. | Retained |
 
 Add a new entry only for a meaningful architectural or scope decision. Include alternatives, evidence, consequences and superseded decisions where applicable.
+
+### D-008 — Focus over feature parity (Sector 01)
+Retain the two-worker CLI as an experimental comparison framework. Foremerge, Dibs, Grit, Shard and AgentXFlow overlap materially; adopting an existing tool is a valid alternative if real trials show insufficient value. Reject broad feature parity, automatic merge and speculative semantic scheduling. Keep human approval, checkpoint boundaries and evidence-based evaluation as design constraints, not uniqueness claims. Source pins and unknowns in RESEARCH.md. External competitor execution and empirical claims remain deferred under #18.
