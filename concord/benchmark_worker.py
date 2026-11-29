@@ -33,6 +33,8 @@ def main():
             cp.report("handoff",value,"ack")
         else:
             value=Path("backend/format.txt").read_text(encoding="utf-8").strip()
+            if value=="PENDING":
+                value="UNRESOLVED"
         path.write_text(value+"\n",encoding="utf-8")
     _git(Path.cwd(),"add","--",str(path))
     _git(Path.cwd(),"commit","-m","scripted "+role)
