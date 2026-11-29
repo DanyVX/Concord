@@ -2,6 +2,9 @@
 
 ## Unreleased — revamp
 
+### Sector 01
+- Reviewed five pinned competitor repositories and narrowed product direction to supervised checkpoint coordination and verifiable review. No runtime change or performance claim. Real comparisons remain deferred.
+
 ### Sector 00
 - Added maintainer/agent instructions, sector acceptance gates, baseline inventory and risk register, decision log, security boundaries, and continuity record.
 - No runtime behavior, tests, dependencies or CI workflow changes in this sector.
