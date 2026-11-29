@@ -102,3 +102,6 @@ A-008: add safe structured worker explanations, integration failure stage/check 
 
 ## Sector 08 disposition
 A-010: avoid identical repeated worker-state writes inside a single supervisor. Paired installed-package probe counts idle update calls, checks persisted timestamps and resume, and repeats scripted outcome checks. Evidence in Sector 08 PR and CI; no real-agent speedup inference.
+
+## Sector 09 disposition
+A-007: core action pins from Sector 03 retained; exact setuptools backend and CI-only constraints from observed dual-version resolver output. CI checks Git availability before discovery, rejects skipped/empty/failed suites, verifies installed dependency consistency and prints actual resolver state. Live preflight uses same constraints. Version constraints do not guarantee byte-for-byte reproducibility, hashes, platform-independent artifacts or absence of vulnerabilities.
