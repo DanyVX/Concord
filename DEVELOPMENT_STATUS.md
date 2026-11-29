@@ -31,3 +31,6 @@ Sector 06 accepted at 0c4145ee0dc3836be17ecde063a96da638675ab7 ([PR #33](https:/
 
 ## Revamp — Sector 08
 Sector 07 accepted at 45f621341f59afbdc615cce05cef6f8f35be0dbb ([PR #35](https://github.com/DanyVX/Concord/pull/35), [CI](https://github.com/DanyVX/Concord/actions/runs/46236830524)): 93 tests each, installed preview. Sector 08 issue #36: suppress redundant state writes and measure paired overhead. Await exact-head and post-merge CI. Next eligible task: Sector 09 dependency and test infrastructure. External gates unchanged.
+
+## Revamp — Sector 09
+Sector 08 accepted at 06d1be27ef6b22c7a24572f35d48ef331a6ec42b ([PR #37](https://github.com/DanyVX/Concord/pull/37), [core CI](https://github.com/DanyVX/Concord/actions/runs/46237394871), [paired probe](https://github.com/DanyVX/Concord/actions/runs/46237394886)): 93 tests each; baseline paused calls [38,38,38], candidate [0,0,0]; resume and scripted outcomes passed. Sector 09 issue #38: tested dependency constraints, pinned backend and strict regression gates. Await exact-head and post-merge CI. Next eligible: Sector 10 onboarding and documentation. External gates unchanged.
