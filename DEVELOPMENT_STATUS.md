@@ -28,3 +28,6 @@ When external resources are available, complete the open gates, record evidence,
 
 ## Revamp — Sector 07
 Sector 06 accepted at 0c4145ee0dc3836be17ecde063a96da638675ab7 ([PR #33](https://github.com/DanyVX/Concord/pull/33), [CI 46236485760](https://github.com/DanyVX/Concord/actions/runs/46236485760)): 91 tests each and installed preview. Sector 07 issue #34: structured diagnostics, safe failure evidence and HCI journey regressions. Await exact-head and main CI. Next eligible task: Sector 08 repeated overhead measurement and evidence-driven optimization. A-001/#11/#15/#18 external requirements remain.
+
+## Revamp — Sector 08
+Sector 07 accepted at 45f621341f59afbdc615cce05cef6f8f35be0dbb ([PR #35](https://github.com/DanyVX/Concord/pull/35), [CI](https://github.com/DanyVX/Concord/actions/runs/46236830524)): 93 tests each, installed preview. Sector 08 issue #36: suppress redundant state writes and measure paired overhead. Await exact-head and post-merge CI. Next eligible task: Sector 09 dependency and test infrastructure. External gates unchanged.
