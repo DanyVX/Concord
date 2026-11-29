@@ -84,3 +84,6 @@ A-009: static competitive triage completed against five pinned repositories; see
 
 ## Sector 02 disposition
 A-006: replace proposed architecture with current module, authority, lifecycle and FR-01–09 traceability. Extract deterministic planning from supervisor/inspection, preserve legacy imports, add standalone import/read-only tests. Remaining runtime risks stay assigned to their sectors; no architecture-wide correctness claim.
+
+## Sector 03 disposition
+A-001: main protected=false, rulesets empty, branch protection GET 403; no exposed settings write action. Owner-only repository protection remains deferred. A-012: workspace roots now reject overlap with shared Git metadata, including linked worktrees; add real-Git regression and inherited GIT_* override test. Same-user isolation and independent per-run claims remain explicit limitations. A-007: core action refs pinned to immutable commits; dependency/build locking remains Sector 09.
