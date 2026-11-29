@@ -18,7 +18,7 @@ See [quickstart](docs/QUICKSTART.md), [benchmark harness](docs/BENCHMARK.md) and
 ## External gates — open, not waived
 - [#11](https://github.com/DanyVX/Concord/issues/11): real authenticated providers; no keys or billing authorized. Review and repin live workflow before collecting evidence.
 - [#15](https://github.com/DanyVX/Concord/issues/15): independent security and HCI review, consenting usability participants and applicable accessibility validation.
-- [#18](https://github.com/DanyVX/Concord/issues/18): actual comparative model trials, frozen protocol, license and stable distribution approval. Prior-art research remains a backlog, not a novelty claim.
+- [#18](https://github.com/DanyVX/Concord/issues/18): actual comparative model trials, frozen protocol, license and stable distribution approval. Static prior-art triage is recorded in docs/RESEARCH.md; independent execution and literature review remain outstanding, not a novelty claim.
 
 Trusted cooperative Linux processes only. Worktrees and process groups are not a security sandbox. No real-agent performance, production readiness, formal accessibility conformance or open-source licensing claim. No automatic push, merge into main or ownership takeover.
 
@@ -26,5 +26,5 @@ Trusted cooperative Linux processes only. Worktrees and process groups are not a
 When external resources are available, complete the open gates, record evidence, fix and retest findings, then review release and licensing. Do not substitute scripted results for live evidence.
 
 
-## Revamp — Sector 00
-Active sector: repository baseline and governance, issue #20. Baseline main eae40775398316a9eb563b0d6fff3fe4f59f5b1b, [CI 46232916677](https://github.com/DanyVX/Concord/actions/runs/46232916677): 71 tests per Python version, installed CLI and nine expected scripted outcomes. See AGENTS.md, docs/REVAMP.md, docs/AUDIT.md, docs/DECISIONS.md and SECURITY.md. Documentation-only candidate; review exact diff, verify CI and merge before advancing. The closure evidence belongs in the sector PR and issue; consult their actual state before treating Sector 00 as accepted. Next eligible task after verification: Sector 01 prior-art and product strategy. External issues #11/#15/#18 remain open.
+## Revamp — Sector 01
+Sector 00 accepted at b6f632c9339fb212d7f421f66bcb6ad824b298b2 ([PR #21](https://github.com/DanyVX/Concord/pull/21), [post-merge CI](https://github.com/DanyVX/Concord/actions/runs/46234002748)): 71 tests each, clean install and all scripted outcomes. All 45 baseline paths inventoried. Sector 01 issue #22: pinned competitive review and focused requirements, candidate awaiting exact-head and post-merge CI. No runtime changes. Next eligible task after verification: Sector 02 as-built architecture and module boundary review. External #11/#15/#18 remain open; do not infer competitor runtime results from static evidence.

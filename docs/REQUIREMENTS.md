@@ -32,3 +32,6 @@ Automatic decomposition, symbol locks, distributed storage, predictive schedulin
 
 ## Release constraint
 Cooperative agents only until externally enforced security boundaries are implemented. Never advertise worktrees as security isolation.
+
+## Sector 01 product scope
+The alpha serves Git-literate developers supervising two trusted local workers on a manually reviewed task split. FR-02 dependency support is limited to synchronized stages; FR-09 real-model usage and human-intervention telemetry are not implemented. Do not add broad orchestration, automatic task splitting, GUI, distributed coordination or finer-grained locks merely to match competitors. Prioritize complete checkpoint delivery, reliable recovery, tested candidate identity, human approval and safe diagnostics. Evaluate usefulness against sequential and uncoordinated worktree baselines before making performance claims. See RESEARCH.md.

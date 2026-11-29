@@ -78,3 +78,6 @@ Severity is triage priority within the cooperative threat model, not a CVSS rati
 | A-013 | Medium | E | #15 human study/independent review and #18 real-model benchmarking/license/approval outstanding; do not claim stable/open-source release. | 07/11 |
 
 No runtime code is changed in Sector 00. These findings are queued for investigation, not silently accepted as fixed. A confirmed blocker discovered later must be resolved or contained before closing its sector.
+
+## Sector 01 disposition
+A-009: static competitive triage completed against five pinned repositories; see RESEARCH.md. Product direction established; independent competitor execution, literature review and comparative evidence remain deferred under #18. No novelty claim. A-001–A-008 and A-010–A-013 retain their prior dispositions.
