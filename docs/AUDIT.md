@@ -105,3 +105,6 @@ A-010: avoid identical repeated worker-state writes inside a single supervisor. 
 
 ## Sector 09 disposition
 A-007: core action pins from Sector 03 retained; exact setuptools backend and CI-only constraints from observed dual-version resolver output. CI checks Git availability before discovery, rejects skipped/empty/failed suites, verifies installed dependency consistency and prints actual resolver state. Live preflight uses same constraints. Version constraints do not guarantee byte-for-byte reproducibility, hashes, platform-independent artifacts or absence of vulnerabilities.
+
+## Sector 10 disposition
+Onboarding now includes installed-wheel browser walkthrough, explicit positive/negative fixtures, unchanged source and local review-ref checks, bounded JSON and human-readable summary. Fixed fixtures only, no external repo or provider input. Contributor instructions and as-built map updated; no user-study claim.
