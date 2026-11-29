@@ -26,5 +26,5 @@ Trusted cooperative Linux processes only. Worktrees and process groups are not a
 When external resources are available, complete the open gates, record evidence, fix and retest findings, then review release and licensing. Do not substitute scripted results for live evidence.
 
 
-## Revamp — Sector 02
-Sector 01 accepted at ee9d82134db84e9f16d4aebae21936a40f45a05b ([PR #23](https://github.com/DanyVX/Concord/pull/23), [CI 46234651968](https://github.com/DanyVX/Concord/actions/runs/46234651968)): all 71 tests per Python version, installed CLI and scripted outcomes. Sector 02 issue #24: dedicated planning module, legacy API compatibility and as-built architecture; awaiting exact-head and main verification. Next eligible task: Sector 03 security/Git integrity, including branch protection, Git environment and CI review. External gates remain #11/#15/#18.
+## Revamp — Sector 03
+Sector 02 accepted at 9ce2b4db71fe998242dd5532d563905fc9315e5a ([PR #25](https://github.com/DanyVX/Concord/pull/25), [CI 46234987833](https://github.com/DanyVX/Concord/actions/runs/46234987833)): 75 tests each and installed preview. Sector 03 issue #26: common Git metadata guard, inherited Git override regression, CI action pins and security boundaries. Candidate awaiting exact-head and main CI. A-001 branch protection needs owner permissions (403; no connector action); no setting changed. Next eligible task: Sector 04 checkpoint delivery and startup/recovery fault injection. External #11/#15/#18 unchanged.
