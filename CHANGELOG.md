@@ -2,6 +2,9 @@
 
 ## Unreleased — revamp
 
+### Sector 09
+- Pin build backend, constrain observed optional MCP versions in CI, verify dependency consistency and require a nonempty, unskipped regression suite.
+
 ### Sector 08
 - Suppress identical worker-state updates; paired installed-package overhead probe verifies idle call reduction, timestamps and resume.
 
