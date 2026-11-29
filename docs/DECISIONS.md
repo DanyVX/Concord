@@ -23,3 +23,6 @@ Reject workspace roots that intersect Git common metadata in addition to the sou
 
 ### D-011 — Page within an immutable checkpoint, not live board
 Freeze a bounded 2048-event inbox (greater than maximum events from two 32-step workers with 16 reports each) and serve at most 100 events per read. Track contiguous observed cursor; reject skipped pages and partial synchronized reads. No unsolicited updates, live context mutation, or unlimited response size. Older incomplete checkpoints are inspection-only. Atomically initialize descriptor/runtime schema instead of introducing a cross-store transaction or automatic takeover.
+
+### D-012 — Bind live evidence to reviewed dispatch revision
+Replace stale fixed source pin with explicit full reviewed SHA matching main dispatch event; checkout is immutable and verified before secrets. Keep pinned CLI versions and main-only environment, explicit billing consent. Verify candidate Git bytes independently and reject duplicate or missing worker evidence. No automatic paid trial or subscription-auth assumptions.

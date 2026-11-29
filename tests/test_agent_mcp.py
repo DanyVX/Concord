@@ -15,7 +15,7 @@ from concord import Board, BoardError
 from concord.checkpoint import Checkpoint
 from concord.providers import preflight, provider_argv, provider_environment
 from concord.supervisor import supervise, validate_plan
-from examples.live_provider_trial import assess, plan_for
+from examples.live_provider_trial import assess, plan_for, verify_committed_results
 from test_workspaces import init_repo, git
 
 
@@ -169,7 +169,8 @@ class AdapterTests(unittest.TestCase):
         validate_plan(plan)
         self.assertNotIn(decisions["beta"], plan["workers"][0]["steps"][1]["prompt"])
         self.assertNotIn(decisions["alpha"], plan["workers"][1]["steps"][1]["prompt"])
-        result = {"workers": [{"state": "scope_checked"}, {"state": "scope_checked"}]}
+        result = {"workers": [{"id":"alpha","state":"scope_checked","commit_sha":"a"*40},
+                              {"id":"beta","state":"scope_checked","commit_sha":"b"*40}]}
         with self.assertRaises(BoardError) as ctx:
             assess(result, [], decisions)
         self.assertEqual(ctx.exception.code, "LIVE_GATE_FAILED")
@@ -186,9 +187,37 @@ class AdapterTests(unittest.TestCase):
                                            "timing": {"started": i, "ended": i+1}}})
         # Synthetic records exercise the gate logic; never count as real evidence.
         self.assertTrue(assess(result, events, decisions)["peer_exchange_verified"])
+        for invalid in ([], result["workers"][:1], [result["workers"][0]]*2,
+                        [{**result["workers"][0],"commit_sha":"b"*40},result["workers"][1]]):
+            with self.assertRaises(BoardError):
+                assess({"workers":invalid},events,decisions)
+        with self.assertRaises(BoardError):
+            assess(result,events+[events[-1]],decisions)
         events[1]["payload"]["message"] = "wrong"
         with self.assertRaises(BoardError):
             assess(result, events, decisions)
+
+    def test_live_trial_independently_verifies_committed_peer_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            repo=root/"repo"
+            base=init_repo(repo)
+            decisions={"alpha":"FORMAT_A","beta":"FORMAT_B"}
+            rows=[]
+            for name,scope,peer in (("alpha","backend","beta"),("beta","frontend","alpha")):
+                git(repo,"checkout","-b","concord/live-trial/"+name,base)
+                (repo/scope/"result.txt").write_text(decisions[peer]+"\n")
+                git(repo,"add","--",scope+"/result.txt")
+                git(repo,"commit","-m","candidate")
+                rows.append({"id":name,"state":"scope_checked","commit_sha":git(repo,"rev-parse","HEAD")})
+            git(repo,"checkout","main")
+            verify_committed_results(repo,{"workers":rows},decisions)
+            with self.assertRaises(BoardError):
+                verify_committed_results(repo,{"workers":rows},{**decisions,"beta":"WRONG"})
+            git(repo,"branch","-f","concord/live-trial/alpha",base)
+            with self.assertRaises(BoardError):
+                verify_committed_results(repo,{"workers":rows},decisions)
+            self.assertEqual(git(repo,"rev-parse","main"),base)
 
 
 class ExchangeTests(unittest.TestCase):

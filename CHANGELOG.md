@@ -2,6 +2,9 @@
 
 ## Unreleased — revamp
 
+### Sector 05
+- Bind authorized live trials to an explicitly reviewed current main SHA instead of stale source; verify exact candidate commits and peer bytes. Credential-free gate regressions; live model test remains deferred.
+
 ### Sector 04
 - Added bounded frozen checkpoint pagination over MCP and CLI, actual read cursor evidence and incomplete synchronized-read rejection. Atomically persist run descriptor and initialize runtime state; explicit startup recovery errors. Added backlog and injected-failure regression tests.
 
