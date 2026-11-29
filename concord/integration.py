@@ -7,11 +7,11 @@ from pathlib import Path
 import subprocess
 import stat
 import sys
-import tempfile
 import time
 
 from .board import Board, BoardError
 from .contracts import blob, digest, verify_pins
+from .evidence import write_evidence
 from .workspaces import WorkspaceManager, Workspace, SHA, _git, _head, _line, _common
 
 
@@ -124,51 +124,60 @@ def integrate(run_dir):
         target = root / "integration"
         protected = root / "acceptance"
         result_path = root / "integration-result.json"
-        if any(p.exists() or p.is_symlink() for p in (target, protected, result_path)):
+        failure_path = root / "integration-failure.json"
+        if any(p.exists() or p.is_symlink() for p in (target, protected, result_path, failure_path)):
             raise BoardError("INTEGRATION_EXISTS", "Integration attempt already exists. Preserve it; use a new run.")
-        _git(manager.repository, "worktree", "add", "--detach", str(target), meta["base"])
-        for item in candidates:
-            _git(target, "-c", "user.name=Concord Integration",
-                 "-c", "user.email=integration@example.invalid", "-c", "commit.gpgsign=false",
-                 "-c", "rerere.enabled=false", "merge", "--no-ff", "--no-edit", item["sha"])
-        sha = _head(target)
-        verify_pins(target, sha, meta["contracts"] + meta["checks"])
-        verify_integration_tree(target, manager, sha)
-        protected.mkdir(mode=0o700)
-        checks = []
-        copies = []
-        for number, pin in enumerate(meta["checks"]):
-            data = blob(manager.repository, meta["base"], pin["path"])
-            if digest(data) != pin["sha256"]:
-                raise BoardError("PIN_CHANGED", "Acceptance check bytes differ from the approved base.")
-            script = protected / (str(number) + ".py")
-            script.write_bytes(data)
-            script.chmod(0o400)
-            copies.append((script, pin["sha256"]))
-            verify_check_copy(script, pin["sha256"])
-            check_command(script, target, pin["timeout"])
-            for copied, expected in copies:
-                verify_check_copy(copied, expected)
-            verify_integration_tree(target, manager, sha)
-            checks.append({"path": pin["path"], "sha256": pin["sha256"], "passed": True})
-        _, _, current = context(root)
-        if candidates != current:
-            raise BoardError("SUBMISSION_CHANGED", "Submission evidence changed while checks ran.")
-        source_current(meta, manager.repository)
-        result = {"state": "awaiting_approval", "base": meta["base"], "commit": sha,
-                  "candidates": candidates, "contracts": meta["contracts"], "checks": checks,
-                  "accepted": False, "published": False}
-        # Commit a complete evidence record, never a partially written JSON file.
-        fd, temporary = tempfile.mkstemp(prefix='.integration-result-', dir=root)
+        stage, check_path, sha = "prepare_worktree", None, None
         try:
-            with os.fdopen(fd, 'w', encoding='utf-8') as file:
-                json.dump(result, file, sort_keys=True)
-                file.flush()
-                os.fsync(file.fileno())
-            os.link(temporary, result_path)
-        finally:
-            Path(temporary).unlink(missing_ok=True)
-        return result
+            _git(manager.repository, "worktree", "add", "--detach", str(target), meta["base"])
+            stage = "merge"
+            for item in candidates:
+                _git(target, "-c", "user.name=Concord Integration",
+                     "-c", "user.email=integration@example.invalid", "-c", "commit.gpgsign=false",
+                     "-c", "rerere.enabled=false", "merge", "--no-ff", "--no-edit", item["sha"])
+            sha = _head(target)
+            stage = "candidate_validation"
+            verify_pins(target, sha, meta["contracts"] + meta["checks"])
+            verify_integration_tree(target, manager, sha)
+            protected.mkdir(mode=0o700)
+            checks = []
+            copies = []
+            for number, pin in enumerate(meta["checks"]):
+                stage, check_path = "acceptance_check", pin["path"]
+                data = blob(manager.repository, meta["base"], pin["path"])
+                if digest(data) != pin["sha256"]:
+                    raise BoardError("PIN_CHANGED", "Acceptance check bytes differ from the approved base.")
+                script = protected / (str(number) + ".py")
+                script.write_bytes(data)
+                script.chmod(0o400)
+                copies.append((script, pin["sha256"]))
+                verify_check_copy(script, pin["sha256"])
+                check_command(script, target, pin["timeout"])
+                for copied, expected in copies:
+                    verify_check_copy(copied, expected)
+                verify_integration_tree(target, manager, sha)
+                checks.append({"path": pin["path"], "sha256": pin["sha256"], "passed": True})
+            stage, check_path = "revalidation", None
+            _, _, current = context(root)
+            if candidates != current:
+                raise BoardError("SUBMISSION_CHANGED", "Submission evidence changed while checks ran.")
+            source_current(meta, manager.repository)
+            result = {"state": "awaiting_approval", "base": meta["base"], "commit": sha,
+                      "candidates": candidates, "contracts": meta["contracts"], "checks": checks,
+                      "accepted": False, "published": False}
+            stage = "record_evidence"
+            write_evidence(result_path, result)
+            return result
+        except (BoardError, OSError, ValueError, KeyboardInterrupt) as exc:
+            code = exc.code if isinstance(exc, BoardError) else ("INTERRUPTED" if isinstance(exc, KeyboardInterrupt) else "OPERATION_FAILED")
+            failure = {"base":meta["base"],"commit":sha,"stage":stage,"check":check_path,
+                       "code":code,"accepted":False,"published":False}
+            try:
+                write_evidence(failure_path, failure)
+            except OSError:
+                # Preserve the original error if the disk cannot record evidence.
+                pass
+            raise
 
 
 def publish(run_dir, approved_sha):
