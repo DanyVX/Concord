@@ -12,6 +12,7 @@ from .supervisor import RunState, supervise, validate_plan
 from .integration import integrate, publish
 from .inspection import activity, inspect_run, review_plan
 from .demo import prepare_demo
+from .benchmark import run_smoke
 
 
 def json_out(value, *, stream=None):
@@ -59,6 +60,12 @@ class Parser(argparse.ArgumentParser):
 
 def parser():
     p = Parser(prog="concord", description="Supervise two cooperative coding workers. Not a security sandbox.")
+    from importlib.metadata import version, PackageNotFoundError
+    try:
+        package_version = version("concord-coordination")
+    except PackageNotFoundError:
+        package_version = "uninstalled source checkout"
+    p.add_argument("--version", action="version", version="Concord " + package_version)
     commands = p.add_subparsers(dest="command", required=True)
     review = commands.add_parser("plan", help="Inspect repository, pinned inputs and commands without starting workers")
     review.add_argument("manifest", type=Path)
@@ -83,6 +90,11 @@ def parser():
     demo.add_argument("--root", type=Path, required=True)
     demo.add_argument("--incompatible", action="store_true", help="Prepare a deliberate integration-check failure")
     demo.add_argument("--json", action="store_true")
+    benchmark = commands.add_parser("benchmark", help="Run scripted credential-free A/B/C smoke trials; not real-model performance")
+    benchmark.add_argument("--root", type=Path, required=True)
+    benchmark.add_argument("--seed", type=int, default=2026)
+    benchmark.add_argument("--repetitions", type=int, default=1)
+    benchmark.add_argument("--json", action="store_true")
     events = commands.add_parser("activity", help="Inspect ordered board evidence and unverified agent reports")
     events.add_argument("run_dir", type=Path)
     events.add_argument("--after", type=int, default=0)
@@ -107,6 +119,17 @@ def main(argv=None):
     as_json = "--json" in raw
     try:
         args = parser().parse_args(raw)
+        if args.command == "benchmark":
+            result=run_smoke(args.root,seed=args.seed,repetitions=args.repetitions)
+            if args.json:
+                json_out(result)
+            else:
+                print("Scripted smoke trials only — no real-model performance claim.")
+                print(f"Trials: {result['trial_count']} | expected outcomes met: {result['expected_outcomes_met']} | provider calls: 0")
+                for row in result["groups"]:
+                    print(f"{row['scenario']} / {row['condition']}: {row['successes']}/{row['attempts']} checks passed; {row['failures']} failed")
+                print("Evidence: " + repr(str(args.root.resolve()/'trials.jsonl')))
+            return 0 if result["expected_outcomes_met"] else 1
         if args.command == "demo":
             result = prepare_demo(args.root,incompatible=args.incompatible)
             if args.json:
