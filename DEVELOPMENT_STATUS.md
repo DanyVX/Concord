@@ -24,3 +24,7 @@ Trusted cooperative Linux processes only. Worktrees and process groups are not a
 
 ## Next action
 When external resources are available, complete the open gates, record evidence, fix and retest findings, then review release and licensing. Do not substitute scripted results for live evidence.
+
+
+## Revamp — Sector 00
+Active sector: repository baseline and governance, issue #20. Baseline main eae40775398316a9eb563b0d6fff3fe4f59f5b1b, [CI 46232916677](https://github.com/DanyVX/Concord/actions/runs/46232916677): 71 tests per Python version, installed CLI and nine expected scripted outcomes. See AGENTS.md, docs/REVAMP.md, docs/AUDIT.md, docs/DECISIONS.md and SECURITY.md. Documentation-only candidate; review exact diff, verify CI and merge before advancing. The closure evidence belongs in the sector PR and issue; consult their actual state before treating Sector 00 as accepted. Next eligible task after verification: Sector 01 prior-art and product strategy. External issues #11/#15/#18 remain open.
