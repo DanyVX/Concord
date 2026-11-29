@@ -212,7 +212,7 @@ def supervise(plan, root, *, allow_provider=False, expect_plan=None):
     state = RunState(root)
     with (root / "supervisor.lock").open("xb") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        save_run(root, manager, plan)
+        save_run(root, manager, plan, preview=preview)
         state.initialize(plan["workers"], manager.base_sha)
         board = Board(root / "board.sqlite3")
         live, index, totals, tokens, done, workspaces = {}, {}, {}, {}, set(), {}
