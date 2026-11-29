@@ -17,3 +17,6 @@ Retain the two-worker CLI as an experimental comparison framework. Foremerge, Di
 
 ### D-009 — Independent planning boundary
 Move validation and read-only plan review into planning.py; preserve legacy imports and fingerprint semantics. Remove duplicate CLI validation. This avoids the supervisor/inspection import cycle without introducing an abstraction layer or new dependency. Keep separate Git/SQLite authorities and other module boundaries; no broad rewrite. Regression and isolated-import tests establish the boundary.
+
+### D-010 — Protect Git metadata and pin CI actions
+Reject workspace roots that intersect Git common metadata in addition to the source checkout; linked worktrees make the prior check insufficient. Keep trusted Git configuration rather than promise a hardened sandbox. Pin core checkout/setup-python/upload-artifact to exact reviewed commit refs. Branch protection is an owner-only deferred gate (403; no write action). Do not silently change bypass or review policy.
