@@ -2,6 +2,9 @@
 
 ## Unreleased — revamp
 
+### Sector 07
+- Add human-readable worker failures and structured integration failure evidence, safe status/JSON guidance, and shared create-only evidence persistence. No raw subprocess output retained.
+
 ### Sector 06
 - Guard integration against ignored artifacts, hidden index flags, attached or moved checkout and copied-check drift. Require pristine candidate and hash evidence at publication. Preserve failed output; no cleanup.
 

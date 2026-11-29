@@ -29,3 +29,6 @@ Replace stale fixed source pin with explicit full reviewed SHA matching main dis
 
 ### D-013 — Pristine integration checkout and copied check integrity
 Require detached exact SHA, clean index/worktree including ignored artifacts and no hidden index flags. Check copied regular script hashes around execution and before publication; use -B to prevent Python cache drift. Reject rather than silently clean. This intentionally narrows check output behavior; trusted scripts may use separately managed temporary directories. Avoid per-check duplicate worktrees or unsupported adversarial guarantees.
+
+### D-014 — Structured diagnostics instead of raw transcripts
+Persist bounded semantic failure data, not raw subprocess output. Shared atomic create-only JSON writer avoids duplicated evidence implementation. User receives reason and next step; no secret-bearing logs by default. Full opt-in raw diagnostics deferred pending a safe design and user evidence.

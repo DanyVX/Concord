@@ -26,5 +26,5 @@ Trusted cooperative Linux processes only. Worktrees and process groups are not a
 When external resources are available, complete the open gates, record evidence, fix and retest findings, then review release and licensing. Do not substitute scripted results for live evidence.
 
 
-## Revamp — Sector 06
-Sector 05 accepted at 910b393372e53ef32636d7adf74dce0af5b1fa89 ([PR #31](https://github.com/DanyVX/Concord/pull/31), [CI 46236161421](https://github.com/DanyVX/Concord/actions/runs/46236161421)): 85 tests each, preview and credential-free provider preflight; live #11 remains open. Sector 06 issue #32: pristine detached candidate, ignored/index state rejection and copied-check integrity. Await exact-head and main CI. Next eligible task: Sector 07 HCI and safe diagnostics. A-001/#11/#15/#18 remain deferred external requirements.
+## Revamp — Sector 07
+Sector 06 accepted at 0c4145ee0dc3836be17ecde063a96da638675ab7 ([PR #33](https://github.com/DanyVX/Concord/pull/33), [CI 46236485760](https://github.com/DanyVX/Concord/actions/runs/46236485760)): 91 tests each and installed preview. Sector 07 issue #34: structured diagnostics, safe failure evidence and HCI journey regressions. Await exact-head and main CI. Next eligible task: Sector 08 repeated overhead measurement and evidence-driven optimization. A-001/#11/#15/#18 external requirements remain.

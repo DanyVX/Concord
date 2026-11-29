@@ -96,3 +96,6 @@ A-002: removed historical hardcoded live checkout. Manual main-only dispatch req
 
 ## Sector 06 disposition
 A-005: enforce exact detached integration worktree identity, clean tracked/untracked/ignored state, no hidden index flags, and copied check hash integrity before/after execution and publication. Six new real-Git regression cases; failed artifacts retained. Same-user transient changes, trusted scripts and repository filters remain threat-model limitations, not solved by hashes alone.
+
+## Sector 07 disposition
+A-008: add safe structured worker explanations, integration failure stage/check identity and status guidance. Do not retain raw output (privacy tradeoff); test synthetic marker non-disclosure and create-only evidence. External human evaluation and independent security/accessibility review remain #15.

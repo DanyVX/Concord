@@ -80,3 +80,6 @@ Shneiderman's rules map to consistent labels, non-color/JSON output, informative
 
 ### Deferred external study (6B)
 Recruit consenting Git users, compare manual two-worktree supervision with Concord on counterbalanced tasks, include onboarding, diagnosis, pause/stop/recover and exact-SHA review. Record completion, errors, time, perceived workload, SUS and qualitative feedback without collecting credentials or identifiable code. Independent reviewers should check the threat model, accessibility and HCI traceability. Fix critical findings and retest. No participant data or ratings have been fabricated.
+
+## Sector 07 — diagnostic feedback
+Worker failures retain stable codes and now have a plain-language reason and next action in text and JSON. Integration records the failed stage and pinned check identity without raw output; status labels it attempt_unverified and never implies acceptance. Missing or malformed evidence is not a pass. A create-only record preserves the first failure. Nielsen visibility/error recovery, Shneiderman feedback/closure, Norman feedback and Microsoft explanation/uncertainty apply. No GUI or color dependency. Raw provider/check output remains discarded by design; this reduces disclosure risk but limits deep debugging. Formal accessibility and human evaluation remain #15.

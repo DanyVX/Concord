@@ -2,10 +2,12 @@
 from contextlib import closing
 from datetime import datetime, timezone
 import json
+import re
 from pathlib import Path
 import sqlite3
 
 from .board import BoardError, REPORT_TYPES
+from .diagnostics import explain
 from .planning import review_plan  # legacy review_plan import remains supported
 from .workspaces import SHA, _git, _head, _line
 
@@ -40,6 +42,20 @@ def integration_view(root, meta):
     target = root / "integration"
     result = root / "integration-result.json"
     if not result.exists():
+        failure_path = root/"integration-failure.json"
+        if failure_path.is_file():
+            try:
+                failure=json.loads(failure_path.read_text(encoding="utf-8"))
+                code=failure["code"]
+                if (failure["base"]!=meta["base"] or not isinstance(code,str) or not re.fullmatch(r"[A-Z0-9_-]{1,80}",code)
+                        or failure["stage"] not in {"prepare_worktree","merge","candidate_validation","acceptance_check","revalidation","record_evidence"}
+                        or failure["check"] not in [None]+[p["path"] for p in meta["checks"]]
+                        or (failure["commit"] is not None and not SHA.fullmatch(failure["commit"]))):
+                    raise ValueError("invalid failure record")
+                return {"state":"attempt_unverified","commit":failure["commit"],"review_ref":None,"accepted":False,
+                        "failure":{"code":code,"stage":failure["stage"],"check":failure["check"],**explain(code)}}
+            except (OSError,ValueError,KeyError,TypeError):
+                return {"state":"evidence_unavailable","commit":None,"review_ref":None,"accepted":False}
         return {"state":"attempt_unverified" if target.exists() else "not_started",
                 "commit":None,"review_ref":None,"accepted":False}
     try:
@@ -73,6 +89,8 @@ def inspect_run(root):
     root=Path(root).resolve()
     data=RunState(root).snapshot()
     data["observed_at"]=datetime.now(timezone.utc).isoformat()
+    for worker in data["workers"]:
+        worker["diagnostic"]=explain(worker["code"])
     try:
         meta=json.loads((root/"run.json").read_text(encoding="utf-8"))
         data["contracts"]=meta["contracts"]
@@ -100,6 +118,8 @@ def inspect_run(root):
         action="Use integrate --approve-checks after reviewing pinned check scripts."
     elif phase=="not_started":
         action="Scope checks passed, but integration requires a new plan with contract and check pins."
+    elif data["integration"].get("failure"):
+        action=data["integration"]["failure"]["next_action"]+" Concord performs no automatic retry, cleanup or approval."
     else:
         action="Inspect preserved integration evidence; no automatic retry, cleanup or approval."
     data["next_action"]=action

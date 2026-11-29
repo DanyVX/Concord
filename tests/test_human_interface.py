@@ -8,6 +8,7 @@ import unittest
 
 from concord import Board, BoardError
 from concord.demo import prepare_demo
+from concord.evidence import write_evidence
 from concord.inspection import activity, inspect_run, review_plan
 from concord.supervisor import supervise, validate_plan
 from test_workspaces import git
@@ -61,8 +62,48 @@ class HumanInterfaceTests(unittest.TestCase):
         view=inspect_run(demo["run_dir"])
         self.assertEqual(view["integration"]["state"],"attempt_unverified")
         self.assertIn("no automatic retry",view["next_action"])
+        self.assertEqual(view["integration"]["failure"]["code"],"CHECK_FAILED")
+        self.assertEqual(view["integration"]["failure"]["check"],"acceptance.py")
+        self.assertEqual(view["integration"]["failure"]["stage"],"acceptance_check")
+        self.assertFalse(view["integration"]["failure"]["raw_output_retained"])
+        text=self.cli("status",demo["run_dir"]).stdout
+        self.assertIn("Failure: CHECK_FAILED",text)
+        self.assertIn("Raw output was not retained.",text)
         self.assertFalse(view["accepted"])
         self.assertEqual(git(Path(demo["source"]),"rev-parse","main"),demo["base"])
+
+    def test_worker_failure_explanation_does_not_retain_raw_output(self):
+        demo,plan=self.setup_demo()
+        marker="synthetic-private-worker-output"
+        plan["workers"][0]["steps"][0]["argv"]=[sys.executable,"-c",
+            f"import sys; print({marker!r}); print({marker!r},file=sys.stderr); raise SystemExit(7)"]
+        Path(demo["manifest"]).write_text(json.dumps(plan))
+        result=self.cli("run",demo["manifest"],"--run-dir",demo["run_dir"],"--approve","--json",check=False)
+        self.assertEqual(result.returncode,1)
+        self.assertNotIn(marker,result.stdout+result.stderr)
+        worker=json.loads(result.stdout)["workers"][0]
+        self.assertEqual(worker["code"],"PROCESS_EXIT_7")
+        self.assertIn("code 7",worker["diagnostic"]["reason"])
+        self.assertFalse(worker["diagnostic"]["raw_output_retained"])
+
+    def test_failed_check_output_is_not_persisted_or_displayed(self):
+        demo,plan=self.setup_demo()
+        repo=Path(demo["source"])
+        marker="synthetic-private-check-output"
+        (repo/"acceptance.py").write_text(f"print({marker!r}); raise SystemExit(8)")
+        git(repo,"add","acceptance.py")
+        git(repo,"commit","-m","synthetic failed check")
+        self.cli("run",demo["manifest"],"--run-dir",demo["run_dir"],"--approve")
+        result=self.cli("integrate",demo["run_dir"],"--approve-checks","--json",check=False)
+        self.assertEqual(json.loads(result.stderr)["error"],"CHECK_FAILED")
+        evidence=Path(demo["run_dir"])/"integration-failure.json"
+        self.assertNotIn(marker,evidence.read_text()+result.stdout+result.stderr)
+        self.assertEqual(json.loads(evidence.read_text())["check"],"acceptance.py")
+        self.assertNotIn(marker,self.cli("status",demo["run_dir"]).stdout)
+        before=evidence.read_bytes()
+        with self.assertRaises(FileExistsError):
+            write_evidence(evidence,{"replacement":True})
+        self.assertEqual(evidence.read_bytes(),before)
 
     def test_stale_plan_fingerprint_blocks_without_creating_run(self):
         demo,plan=self.setup_demo()
