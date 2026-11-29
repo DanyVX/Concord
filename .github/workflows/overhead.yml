@@ -37,7 +37,9 @@ jobs:
             "$RUNNER_TEMP/$variant-venv/bin/pip" install "./$variant"
           done
       - name: Run repeated baseline and candidate probes on the same runner
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir "$RUNNER_TEMP/overhead"
           probe="$GITHUB_WORKSPACE/candidate/examples/overhead_probe.py"
           cd "$RUNNER_TEMP"
