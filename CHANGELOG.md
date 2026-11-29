@@ -2,6 +2,9 @@
 
 ## Unreleased — revamp
 
+### Sector 02
+- Extracted plan validation and read-only review into a dedicated module, preserving prior API imports and manifest fingerprint. Removed redundant CLI validation. Added architectural boundary tests and as-built documentation.
+
 ### Sector 01
 - Reviewed five pinned competitor repositories and narrowed product direction to supervised checkpoint coordination and verifiable review. No runtime change or performance claim. Real comparisons remain deferred.
 
