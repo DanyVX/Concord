@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from concord import Board, BoardError
 from concord.workspaces import WorkspaceManager
@@ -182,6 +183,28 @@ class WorkspaceTests(unittest.TestCase):
         git(self.a.path, "add", "backend/link")
         git(self.a.path, "commit", "-m", "symlink")
         self.assert_code("UNSUPPORTED_DIFF", self.manager.submit, self.board, "alpha", self.alpha_tokens)
+
+    def test_linked_worktree_cannot_place_workers_in_common_git_metadata(self):
+        # A linked checkout is not an ancestor of its common Git directory.
+        linked = self.a.path
+        forbidden = self.repo / ".git" / "concord-workers"
+        self.assert_code("INVALID_ROOT", WorkspaceManager, linked, forbidden, "nested")
+        self.assertFalse(forbidden.exists())
+        self.assert_code("INVALID_ROOT", WorkspaceManager, linked, self.repo / ".git", "nested")
+        allowed = WorkspaceManager(linked, self.root / "separate-workers", "nested")
+        self.assertEqual(allowed.base_sha, self.base)
+        self.assert_main_unchanged()
+
+    def test_git_environment_overrides_do_not_redirect_workspace_checks(self):
+        other = self.root / "other"
+        init_repo(other)
+        with patch.dict(os.environ, {"GIT_DIR":str(other/".git"), "GIT_WORK_TREE":str(other),
+                                     "GIT_CONFIG_COUNT":"1", "GIT_CONFIG_KEY_0":"core.bare",
+                                     "GIT_CONFIG_VALUE_0":"true"}):
+            manager = WorkspaceManager(self.repo, self.root / "safe-workers", "safe")
+            self.assertEqual(manager.common, self.repo / ".git")
+            self.assertEqual(manager.base_sha, self.base)
+        self.assert_main_unchanged()
 
     def test_invalid_root_and_worker(self):
         self.assert_code("INVALID_ROOT", WorkspaceManager, self.repo, self.repo / "workers", "run2")
