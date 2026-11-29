@@ -83,3 +83,6 @@ Recruit consenting Git users, compare manual two-worktree supervision with Conco
 
 ## Sector 07 — diagnostic feedback
 Worker failures retain stable codes and now have a plain-language reason and next action in text and JSON. Integration records the failed stage and pinned check identity without raw output; status labels it attempt_unverified and never implies acceptance. Missing or malformed evidence is not a pass. A create-only record preserves the first failure. Nielsen visibility/error recovery, Shneiderman feedback/closure, Norman feedback and Microsoft explanation/uncertainty apply. No GUI or color dependency. Raw provider/check output remains discarded by design; this reduces disclosure risk but limits deep debugging. Formal accessibility and human evaluation remain #15.
+
+## Sector 10 — browser onboarding
+The fixed-case Actions walkthrough reduces setup and gives a text summary plus bounded JSON evidence for both success and expected rejection. Explicit provider-call count, unchanged fixture main, review-only publication and absence of human acceptance avoid misleading success claims. Approvals are scripted only for generated examples. This is not a human usability study or an accessibility audit of GitHub's interface.
