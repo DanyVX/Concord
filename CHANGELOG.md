@@ -2,6 +2,9 @@
 
 ## Unreleased — revamp
 
+### Sector 03
+- Reject workspace locations overlapping common Git metadata; add linked-worktree and Git environment regression tests. Pin all core CI action references. Document owner-only branch protection and remaining trust limitations.
+
 ### Sector 02
 - Extracted plan validation and read-only review into a dedicated module, preserving prior API imports and manifest fingerprint. Removed redundant CLI validation. Added architectural boundary tests and as-built documentation.
 
