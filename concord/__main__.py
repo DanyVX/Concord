@@ -1,47 +1,73 @@
 """Plain-text and JSON CLI for trusted local supervisors."""
 import argparse
+from datetime import datetime, timezone
 import json
 from pathlib import Path
+import shlex
 import sqlite3
 import sys
 
 from .board import BoardError
 from .supervisor import RunState, supervise, validate_plan
 from .integration import integrate, publish
+from .inspection import activity, inspect_run, review_plan
+from .demo import prepare_demo
+
+
+def json_out(value, *, stream=None):
+    print(json.dumps(value, ensure_ascii=True, sort_keys=True), file=stream or sys.stdout)
+
+
+def timestamp(value):
+    return datetime.fromtimestamp(value, timezone.utc).isoformat(timespec="seconds") if value is not None else "unknown"
 
 
 def emit(data, as_json):
     if as_json:
-        print(json.dumps(data, ensure_ascii=True, sort_keys=True))
-    else:
-        print("Run: " + data["run"]["state"] + " | intent: " + data["run"]["intent"])
-        print("Supervisor: " + ("active" if data["supervisor_active"] else "not active"))
-        print("Base: " + data["run"]["base"])
-        for worker in data["workers"]:
-            text = f"{worker['id']}: {worker['state']} | checkpoints {worker['step']}/{worker['total']}"
-            if worker["code"]:
-                text += " | " + worker["code"]
-            print(text)
-            print("  Workspace: " + repr(worker["workspace"]))
-            print("  Assigned scopes: " + ", ".join(worker["scopes"]))
-            if worker["state"] in {"failed", "timed_out", "stopped", "unknown", "recovery_required"}:
-                print("  Next: inspect preserved work; do not reuse this run or release ownership automatically.")
-            if worker["commit_sha"]:
-                print("  Scope-checked commit: " + worker["commit_sha"])
-        print("No work has been accepted or merged by this command.")
-        print(data["recovery"])
+        json_out(data)
+        return
+    print("Run: " + data["run"]["state"] + " | intent: " + data["run"]["intent"])
+    print("Supervisor: " + ("active" if data["supervisor_active"] else "not active"))
+    print("Base: " + data["run"]["base"])
+    print("Observed at: " + data.get("observed_at","unknown"))
+    for worker in data["workers"]:
+        label = f"{worker['id']}: {worker['state']} | checkpoints {worker['step']}/{worker['total']}"
+        if worker["code"]:
+            label += " | " + worker["code"]
+        print(label)
+        print("  Last state change: " + timestamp(worker.get("updated")))
+        print("  Workspace: " + repr(worker["workspace"]))
+        print("  Assigned scopes: " + ", ".join(worker["scopes"]))
+        if worker["commit_sha"]:
+            print("  Scope-checked commit: " + worker["commit_sha"])
+    for contract in data.get("contracts",[]):
+        print("Contract: " + repr(contract["path"]) + " @ " + contract["version"] + " | SHA-256 " + contract["sha256"])
+    integration = data.get("integration",{})
+    print("Integration: " + integration.get("state","unknown"))
+    if integration.get("commit"):
+        print("  Recorded candidate: " + integration["commit"])
+    if integration.get("review_ref"):
+        print("  Review branch: " + integration["review_ref"])
+    print("No work has been accepted or merged by this command.")
+    print("Next: " + data.get("next_action",data["recovery"]))
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self,message):
+        raise BoardError("INVALID_ARGUMENT",message + " Run concord --help for usage.")
 
 
 def parser():
-    p = argparse.ArgumentParser(prog="concord", description="Supervise two cooperative coding workers. Not a security sandbox.")
+    p = Parser(prog="concord", description="Supervise two cooperative coding workers. Not a security sandbox.")
     commands = p.add_subparsers(dest="command", required=True)
-    review = commands.add_parser("plan", help="Validate trusted plan without starting workers")
+    review = commands.add_parser("plan", help="Inspect repository, pinned inputs and commands without starting workers")
     review.add_argument("manifest", type=Path)
     review.add_argument("--json", action="store_true")
     start = commands.add_parser("run", help="Execute trusted manifest once; requires explicit approval")
     start.add_argument("manifest", type=Path)
     start.add_argument("--run-dir", required=True, type=Path)
     start.add_argument("--approve", required=True, action="store_true", help="Confirm you reviewed executable commands and scopes")
+    start.add_argument("--expect-plan", help="Require the exact fingerprint shown by plan")
     start.add_argument("--allow-provider", action="store_true", help="Explicitly approve potentially billable provider steps")
     start.add_argument("--json", action="store_true")
     combine = commands.add_parser("integrate", help="Combine scope-checked commits and run pinned acceptance checks")
@@ -53,11 +79,21 @@ def parser():
     release.add_argument("--commit", required=True)
     release.add_argument("--approve", action="store_true", required=True)
     release.add_argument("--json", action="store_true")
+    demo = commands.add_parser("demo", help="Prepare a disposable credential-free walkthrough without executing workers")
+    demo.add_argument("--root", type=Path, required=True)
+    demo.add_argument("--incompatible", action="store_true", help="Prepare a deliberate integration-check failure")
+    demo.add_argument("--json", action="store_true")
+    events = commands.add_parser("activity", help="Inspect ordered board evidence and unverified agent reports")
+    events.add_argument("run_dir", type=Path)
+    events.add_argument("--after", type=int, default=0)
+    events.add_argument("--limit", type=int, default=20)
+    events.add_argument("--details", action="store_true", help="Include untrusted payloads; avoid sharing sensitive reports")
+    events.add_argument("--json", action="store_true")
     for command, help_text in [
         ("status", "Show observed state and checkpoint progress"),
         ("pause", "Request pause after current commands exit"),
         ("resume", "Allow further checkpoint commands"),
-        ("stop", "Request immediate termination of supervised process groups"),
+        ("stop", "Request emergency termination of process groups; closes this run"),
         ("recover", "Inspect preserved work; no process signaling or restart"),
     ]:
         item = commands.add_parser(command, help=help_text)
@@ -67,24 +103,51 @@ def parser():
 
 
 def main(argv=None):
-    args = parser().parse_args(argv)
+    raw = sys.argv[1:] if argv is None else argv
+    as_json = "--json" in raw
     try:
+        args = parser().parse_args(raw)
+        if args.command == "demo":
+            result = prepare_demo(args.root,incompatible=args.incompatible)
+            if args.json:
+                json_out(result)
+            else:
+                print("Disposable demo prepared. No workers started; no provider calls.")
+                print("Review: concord plan " + shlex.quote(result["manifest"]))
+                print("Follow the displayed fingerprint and commands; all changes stay in the demo repository.")
+            return 0
+        if args.command == "activity":
+            result=activity(args.run_dir,args.after,args.limit,details=args.details)
+            if args.json:
+                json_out(result)
+            else:
+                for event in result["events"]:
+                    print(f"{event['seq']} | {event['recorded_at']} UTC | {event['worker']} | {event['kind']} | {event['trust']}")
+                    if args.details:
+                        print("  " + json.dumps(event["payload"],ensure_ascii=True))
+                print(f"Cursor {result['cursor']} of revision {result['revision']}. More: {result['has_more']}.")
+                print("Reports are unverified; recorded events are not acceptance.")
+            return 0
         if args.command in {"plan", "run"}:
             plan = validate_plan(json.loads(args.manifest.read_text(encoding="utf-8")))
             if args.command == "plan":
+                review=review_plan(plan)
                 if args.json:
-                    print(json.dumps(plan, ensure_ascii=True, sort_keys=True))
+                    json_out({"plan":plan,"review":review})
                 else:
-                    print("Valid plan shape. Review all commands before approving execution.")
-                    print(json.dumps(plan, ensure_ascii=True, indent=2))
+                    print("Valid plan shape and pinned inputs. Review all commands before approving execution.")
+                    print(json.dumps({"plan":plan,"review":review},ensure_ascii=True,indent=2))
+                    print("Only committed source files are used. Provider calls require separate approval.")
+                    print("Next: concord run MANIFEST --run-dir NEW_DIRECTORY --expect-plan " + review["fingerprint"] + " --approve")
                 return 0
-            result = supervise(plan, args.run_dir, allow_provider=args.allow_provider)
+            result = supervise(plan, args.run_dir, allow_provider=args.allow_provider, expect_plan=args.expect_plan)
+            result=inspect_run(args.run_dir)
             emit(result, args.json)
             return 0 if all(w["state"] == "scope_checked" for w in result["workers"]) else 1
         if args.command in {"integrate", "publish"}:
             result = integrate(args.run_dir) if args.command == "integrate" else publish(args.run_dir, args.commit)
             if args.json:
-                print(json.dumps(result, ensure_ascii=True, sort_keys=True))
+                json_out(result)
             else:
                 print("Integration: " + result["state"])
                 print("Exact checked commit: " + result["commit"])
@@ -99,19 +162,22 @@ def main(argv=None):
         state = RunState(args.run_dir)
         if args.command in {"pause", "resume", "stop"}:
             state.control({"pause": "pause", "resume": "run", "stop": "stop"}[args.command])
-        result = state.snapshot()
-        emit(result, args.json)
+        emit(inspect_run(args.run_dir), args.json)
         return 0
     except (BoardError, OSError, ValueError, sqlite3.Error) as exc:
         code = exc.code if isinstance(exc, BoardError) else "OPERATION_FAILED"
         message = str(exc) if isinstance(exc, BoardError) else "Cannot complete operation. Inspect the manifest and preserved run directory."
-        if args.json:
-            print(json.dumps({"error": code, "message": message}, ensure_ascii=True), file=sys.stderr)
+        if as_json:
+            json_out({"error":code,"message":message},stream=sys.stderr)
         else:
             print(f"{code}: {message}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
-        print("Interrupted. Inspect preserved work with recover; no acceptance was performed.", file=sys.stderr)
+        message="Interrupted. Inspect preserved work with recover; no acceptance was performed."
+        if as_json:
+            json_out({"error":"INTERRUPTED","message":message},stream=sys.stderr)
+        else:
+            print(message,file=sys.stderr)
         return 130
 
 
