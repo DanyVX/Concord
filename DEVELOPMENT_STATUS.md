@@ -26,5 +26,5 @@ Trusted cooperative Linux processes only. Worktrees and process groups are not a
 When external resources are available, complete the open gates, record evidence, fix and retest findings, then review release and licensing. Do not substitute scripted results for live evidence.
 
 
-## Revamp — Sector 05
-Sector 04 accepted at 464cd80d65ad3c3c216713be22ab6339f4d85f97 ([PR #29](https://github.com/DanyVX/Concord/pull/29), [CI 46235780824](https://github.com/DanyVX/Concord/actions/runs/46235780824)): 84 tests each and installed preview. Sector 05 issue #30: current-revision live trial, exact candidate evidence and credential-free preflight. Await exact-head CI and main verification. Live providers remain external #11; no API spending authorized. Next eligible task: Sector 06 acceptance-check and integration evidence integrity. #15/#18 unchanged.
+## Revamp — Sector 06
+Sector 05 accepted at 910b393372e53ef32636d7adf74dce0af5b1fa89 ([PR #31](https://github.com/DanyVX/Concord/pull/31), [CI 46236161421](https://github.com/DanyVX/Concord/actions/runs/46236161421)): 85 tests each, preview and credential-free provider preflight; live #11 remains open. Sector 06 issue #32: pristine detached candidate, ignored/index state rejection and copied-check integrity. Await exact-head and main CI. Next eligible task: Sector 07 HCI and safe diagnostics. A-001/#11/#15/#18 remain deferred external requirements.
