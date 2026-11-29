@@ -8,7 +8,11 @@ Concord is an experimental, local-first coordination framework for independent c
 
 **Alpha preview (0.1.0a1).** Credential-free scripted workers are the verified engineering target. Codex and Claude Code adapters are experimental pending authenticated testing. This is not a security sandbox or a validated production release.
 
-## Quick start
+## Try Concord in your browser
+
+Open [Try Concord — scripted demo](https://github.com/DanyVX/Concord/actions/workflows/try-concord.yml). View the latest successful run, or if you have repository write access select **Run workflow** on `main`. Two disposable fixtures show successful exact-commit review publication and deliberate check rejection. The summary and downloadable JSON identify the observed outcome and unchanged fixture main. No local setup or API keys. Scripted approvals apply only to generated fixtures; this is not live AI-agent validation or a hosted agent service.
+
+## Quick start (local CLI)
 
 Linux, Git and Python 3.11/3.12 are the tested target. In a virtual environment, from the repository:
 
@@ -46,7 +50,7 @@ GitHub Actions tests Python 3.11 and 3.12, exercises Git and MCP, and builds and
 - [Requirements](docs/REQUIREMENTS.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [HCI](docs/HCI.md)
-- [Prior-art review backlog](docs/RESEARCH.md)
+- [Prior-art comparison](docs/RESEARCH.md)
 - [Evaluation protocol](docs/EVALUATION.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Workspace integrity](docs/WORKSPACES.md)
@@ -55,6 +59,7 @@ GitHub Actions tests Python 3.11 and 3.12, exercises Git and MCP, and builds and
 - [Contracts and integration](docs/INTEGRATION.md)
 - [Benchmark harness](docs/BENCHMARK.md)
 - [Alpha preview and release gates](docs/RELEASE.md)
+- [Contributor guide](CONTRIBUTING.md)
 
 ## Boundaries
 
