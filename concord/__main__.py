@@ -8,9 +8,10 @@ import sqlite3
 import sys
 
 from .board import BoardError
-from .supervisor import RunState, supervise, validate_plan
+from .supervisor import RunState, supervise
+from .planning import review_plan
 from .integration import integrate, publish
-from .inspection import activity, inspect_run, review_plan
+from .inspection import activity, inspect_run
 from .demo import prepare_demo
 from .benchmark import run_smoke
 
@@ -152,7 +153,7 @@ def main(argv=None):
                 print("Reports are unverified; recorded events are not acceptance.")
             return 0
         if args.command in {"plan", "run"}:
-            plan = validate_plan(json.loads(args.manifest.read_text(encoding="utf-8")))
+            plan = json.loads(args.manifest.read_text(encoding="utf-8"))
             if args.command == "plan":
                 review=review_plan(plan)
                 if args.json:
