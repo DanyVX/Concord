@@ -1,0 +1,15 @@
+# Changelog
+
+## Unreleased — revamp
+
+### Sector 00
+- Added maintainer/agent instructions, sector acceptance gates, baseline inventory and risk register, decision log, security boundaries, and continuity record.
+- No runtime behavior, tests, dependencies or CI workflow changes in this sector.
+- Baseline: eae40775398316a9eb563b0d6fff3fe4f59f5b1b; verification and exact changes tracked in issue #20 and its PR.
+
+## 0.1.0a1 — engineering alpha (2026-11-29)
+- Transactional SQLite coordination, separate Git worktrees, cooperative process supervision, checkpoint exchange and experimental provider adapters.
+- Pinned contracts and acceptance checks, explicit exact-commit approval, create-only review branch.
+- CLI plan/status/activity/recovery, disposable demo and scripted comparative smoke harness.
+- 71 tests passed on Python 3.11/3.12; clean installed wheel and nine expected scripted outcomes verified in CI 46232916677.
+- Authenticated provider validation, independent HCI/security evaluation, real-model benchmarks, license and stable release remain outstanding. No verified model speedup or adversarial sandbox claim.
