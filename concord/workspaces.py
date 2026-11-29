@@ -80,6 +80,9 @@ class WorkspaceManager:
         if Path(_line(self.repository, "rev-parse", "--show-toplevel")).resolve() != self.repository:
             raise BoardError("INVALID_REPOSITORY", "Choose the root of a non-bare Git repository.")
         self.common = _common(self.repository)
+        if (self.root == self.common or self.common in self.root.parents
+                or self.root in self.common.parents):
+            raise BoardError("INVALID_ROOT", "Choose a workspace root separate from Git metadata, including linked worktrees.")
         if base_sha is None:
             base_sha = _head(self.repository)
         if not isinstance(base_sha, str) or not SHA.fullmatch(base_sha):
