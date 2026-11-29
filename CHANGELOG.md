@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased — revamp
+## 0.1.0a2 — engineering preview (2026-11-29)
+
+### Sector 11
+- Final cumulative audit and preview version alignment. No stable release, licensing grant, tag or package-registry publication.
 
 ### Sector 10
 - Add browser-only installed-CLI walkthrough with compatible and rejected fixed cases, bounded evidence, and refreshed onboarding/contributor docs.
