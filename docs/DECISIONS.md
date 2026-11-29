@@ -1,0 +1,13 @@
+# Architecture and revamp decision log
+
+| ID | Decision | Rationale / alternatives | Status |
+|---|---|---|---|
+| D-001 | Keep CLI-first, cooperative local Linux alpha | Existing system works without cloud or GUI; a broad rewrite would increase scope before real usability evidence. Revisit only with evidence. | Retained |
+| D-002 | Separate engineering gates and external validation | Allows independent testing without credentials or participants, while preserving real interoperability, security/HCI and stable release evidence requirements. | Retained |
+| D-003 | GitHub is source of truth; one branch/PR per sector or scoped change | Traceable exact refs, diffs, CI and recovery; avoid direct main updates or relying on conversation memory. Actual admin enforcement remains A-001. | Adopted |
+| D-004 | Sector 00 documents only | Establish baseline and acceptance gates before modifying behavior; no speculative refactor. | Adopted |
+| D-005 | Keep prior-art investigation ahead of feature expansion | Compare existing tools and actual user needs before adding functionality. Do not assume novelty. | Adopted |
+| D-006 | Review independently of implementer summaries | Actual diff, source, test evidence and scope review required. Author-side review must not be misrepresented as independent human review. | Adopted |
+| D-007 | No paid calls, credential provisioning, license or stable release decision | Owner has no API keys; deferred external gates #11/#15/#18 remain explicit. | Retained |
+
+Add a new entry only for a meaningful architectural or scope decision. Include alternatives, evidence, consequences and superseded decisions where applicable.

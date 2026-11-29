@@ -1,0 +1,80 @@
+# Sector 00 — baseline audit
+
+## Immutable baseline
+- Repository: DanyVX/Concord, main, commit eae40775398316a9eb563b0d6fff3fe4f59f5b1b.
+- [CI 46232916677](https://github.com/DanyVX/Concord/actions/runs/46232916677): both Python 3.11 and 3.12 ran 71 tests and returned OK; installed wheel CLI walkthrough, two demos and nine scripted expected outcomes passed; provider calls zero. Git 2.56.1 and Python 3.12.16 observed in scripted summary. One run is not a performance baseline with uncertainty.
+- 45 tracked files, 9 branches (including main), 0 open PRs, open issues #11/#15/#18 at baseline. main API protected=false. No new Codex changes since the prior engineering commit: comparison 585e1a65c9bd78aabdcf79981a603bc874115f2a..eae40775398316a9eb563b0d6fff3fe4f59f5b1b changes only DEVELOPMENT_STATUS.md.
+- Review level: full production module/workflow source read, test inventory by methods and assertions, documentation and examples reviewed at baseline (some long docs reviewed by headings/excerpts). This is static triage plus observed existing CI, not a line-by-line independent test audit or reproduced vulnerability report.
+
+## File inventory (45)
+| File | Role / review focus |
+|---|---|
+| concord/__init__.py | Public Board and BoardError API; keep compatibility. |
+| concord/__main__.py | CLI dispatch, approvals, JSON/text and errors. |
+| concord/board.py | SQLite ownership, events, fencing and submission evidence. |
+| concord/checkpoint.py | Fixed snapshot, outbox, report retries and sealing. |
+| concord/contracts.py | Manifest pin validation, base blob hash, run descriptor. |
+| concord/workspaces.py | Git subprocess boundary, worktree identity and committed path audit. |
+| concord/supervisor.py | Runtime database, process groups, dispatch, checkpoints and recovery. |
+| concord/providers.py | Experimental vendor arguments, credential filtering/preflight. |
+| concord/mcp_server.py | Two worker-bound MCP tools, JSON text. |
+| concord/integration.py | Revalidation, detached merge, pinned checks and review ref creation. |
+| concord/inspection.py | Read-only activity, plan review fingerprint and evidence status. |
+| concord/demo.py | Disposable demo setup. |
+| concord/benchmark.py | Scripted A/B/C fixture, baselines, timing and summary. |
+| concord/benchmark_worker.py | Deterministic synthetic task logic. |
+| tests/test_board.py | 15 tests: scope, atomicity, rollback, contention, tokens, paging. |
+| tests/test_workspaces.py | 16 tests: real Git, paths, history, preservation and identity. |
+| tests/test_supervisor.py | 8 tests: concurrency, lifecycle, recovery, process groups and env. |
+| tests/test_agent_mcp.py | 10 tests: real stdio, outbox, exchange, adapters and gate logic. |
+| tests/test_integration.py | 11 tests: pins, behavior, staleness, approvals, timeout. |
+| tests/test_human_interface.py | 9 tests: CLI journey, preview, activity and errors. |
+| tests/test_benchmark.py | 2 tests: schedule, real scripted trials and failures. |
+| examples/coordination_demo.py | Board conflict example. |
+| examples/workspace_demo.py | Git isolation and scope rejection example. |
+| examples/live_provider_trial.py | Opt-in authenticated feasibility, no credentials in CI. |
+| .github/workflows/ci.yml | Regression matrix, wheel build and installed CLI. |
+| .github/workflows/live-provider-trial.yml | Pinned paid-trial workflow; pin is historical. |
+| .gitignore | Generated Python, SQLite and env outputs. |
+| pyproject.toml | Alpha package, optional MCP SDK, console entry points. |
+| README.md | Product scope, overview, installation. |
+| DEVELOPMENT_STATUS.md | Verified engineering record, external gates. |
+| docs/ARCHITECTURE.md | Original proposed architecture; needs as-built map. |
+| docs/REQUIREMENTS.md | Proposed functional/nonfunctional scope. |
+| docs/CORE_SPIKE.md | Historical first slice; not current capability list. |
+| docs/WORKSPACES.md | Worktree assumptions and audit. |
+| docs/SUPERVISION.md | Lifecycle, controls and safety limits. |
+| docs/AGENT_MCP.md | Snapshot contract, provider limitations and live trial. |
+| docs/INTEGRATION.md | Pinned checks, approval and ref integrity. |
+| docs/HCI.md | Heuristics and human-AI applicability; human study outstanding. |
+| docs/QUICKSTART.md | CLI walkthrough. |
+| docs/BENCHMARK.md | Scripted trial methodology. |
+| docs/EVALUATION.md | Draft real study protocol. |
+| docs/RESEARCH.md | Prior-art audit backlog. |
+| docs/ROADMAP.md | Original engineering phases and external gates. |
+| docs/LIVE_TRIAL.md | Manual credential-gated workflow instructions. |
+| docs/RELEASE.md | Alpha scope, distribution and validation limits. |
+
+## Dependency and authority inventory
+CLI -> inspection/supervisor/integration/demo/benchmark. Supervisor -> workspace manager, Board, Checkpoint, contracts, provider adapters. MCP and checkpoint CLI -> checkpoint inbox/outbox only. Integration -> worker history, Board evidence, pinned base blobs, Git ref transaction. Git owns code/ref identity; SQLite board owns reservations/events; runtime SQLite owns observed process state and control intent; run.json owns pinned plan metadata; integration-result.json records checks, not acceptance. Multiple stores are not a single atomic transaction. Standard-library Python plus Git/Linux process facilities; MCP 2.0.0 optional; pinned vendor CLIs only in experimental live workflow. Build requires setuptools>=68. No mandatory third-party runtime dependency in core.
+
+## Findings register
+Severity is triage priority within the cooperative threat model, not a CVSS rating. Status O=observed configuration/code fact; H=hypothesis requiring reproduction; E=external blocker. Record fixes and exact CI evidence in subsequent sectors.
+
+| ID | Priority | Status | Evidence and proposed validation | Sector |
+|---|---|---|---|---|
+| A-001 | High | O | main protected=false in branch API; inspect ruleset and available permissions; require PR and exact-head checks if owner/admin access permits. | 03 |
+| A-002 | High | O | live-provider-trial.yml checks out 8f7366ac535d213d23ced1b3cb2146c0d4bf8c23, older than alpha; prevent stale release evidence; repin/review and verify no paid PR execution. | 05 |
+| A-003 | High | H | board.checkpoint_snapshot returns first 100 events; Checkpoint.read repeats frozen page; supervisor advances only at successful step exit. Construct >100 events and check whether relevant decision delivery stalls at a synchronized boundary; preserve no-mid-step-update invariant. | 04 |
+| A-004 | High | H | supervisor initialization/save_run/Board occur before main cleanup try; runtime schema initialization is multi-step; inspect partial startup, missing state, SIGKILL and status/control errors using fault injection. | 04 |
+| A-005 | High | H | integration copies pinned scripts outside target, chmod 0400, uses shared OS identity; verify script identity immediately before/after execution and candidate/check evidence integrity under allowed cooperative changes, do not claim hostile-worker protection. Also test ignored file effects and drift. | 06 |
+| A-006 | Medium | O | ARCHITECTURE.md proposes eight agent tools, task dependencies and expired leases; actual worker MCP has two tools and no automatic lease/takeover. Separate as-built architecture from future proposals; requirement traceability. | 02 |
+| A-007 | Medium | O | ci.yml mixes version tags with pinned action SHAs; setuptools lower bound and transitive MCP dependencies not locked. Review supply chain, reproducible builds and supported version policy. | 09 |
+| A-008 | Medium | O | supervisor and integration discard stdout/stderr; generic process exit/check failure may be hard to diagnose. Explore safe bounded diagnostics, opt-in and redaction without leaking secrets or untrusted terminal controls. | 07 |
+| A-009 | Medium | O | RESEARCH.md explicitly a backlog; verify prior art, alternatives and positioning before adding functionality. | 01 |
+| A-010 | Medium | O | scripted trial C adds overhead (independent example A 0.26414 s, B 0.197975 s, C 0.540062 s in one observed CI run). These single samples are not performance claims; measure repeatably before optimizing. | 08 |
+| A-011 | High | E | #11 actual provider interoperability not verified; no keys or paid authorization. | 05/11 |
+| A-012 | High | O | shared OS/Git metadata means no adversarial isolation; maintain explicit threat model and review accidental cross-run interference. | 03 |
+| A-013 | Medium | E | #15 human study/independent review and #18 real-model benchmarking/license/approval outstanding; do not claim stable/open-source release. | 07/11 |
+
+No runtime code is changed in Sector 00. These findings are queued for investigation, not silently accepted as fixed. A confirmed blocker discovered later must be resolved or contained before closing its sector.
