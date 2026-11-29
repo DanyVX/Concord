@@ -37,6 +37,9 @@ def emit(data, as_json):
         if worker["code"]:
             label += " | " + worker["code"]
         print(label)
+        if worker.get("diagnostic"):
+            print("  Reason: "+worker["diagnostic"]["reason"])
+            print("  Next: "+worker["diagnostic"]["next_action"])
         print("  Last state change: " + timestamp(worker.get("updated")))
         print("  Workspace: " + repr(worker["workspace"]))
         print("  Assigned scopes: " + ", ".join(worker["scopes"]))
@@ -48,6 +51,13 @@ def emit(data, as_json):
     print("Integration: " + integration.get("state","unknown"))
     if integration.get("commit"):
         print("  Recorded candidate: " + integration["commit"])
+    if integration.get("failure"):
+        failure=integration["failure"]
+        print("  Failure: "+failure["code"]+" | "+failure["stage"])
+        if failure["check"] is not None:
+            print("  Check: "+repr(failure["check"]))
+        print("  Reason: "+failure["reason"])
+        print("  Raw output was not retained.")
     if integration.get("review_ref"):
         print("  Review branch: " + integration["review_ref"])
     print("No work has been accepted or merged by this command.")
