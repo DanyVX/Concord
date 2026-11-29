@@ -2,6 +2,9 @@
 
 ## Unreleased — revamp
 
+### Sector 10
+- Add browser-only installed-CLI walkthrough with compatible and rejected fixed cases, bounded evidence, and refreshed onboarding/contributor docs.
+
 ### Sector 09
 - Pin build backend, constrain observed optional MCP versions in CI, verify dependency consistency and require a nonempty, unskipped regression suite.
 

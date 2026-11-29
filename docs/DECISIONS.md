@@ -38,3 +38,6 @@ Cache only last successful worker update per supervisor, including details. Mean
 
 ### D-016 — Constrain the tested environment without adding core dependencies
 Pin setuptools 84.2.1 (https://pypi.org/project/setuptools/84.2.1/) and constrain the optional MCP graph observed in CI 46236830524. Keep constraints CI-only rather than impose the full graph on all consumers. Require pip check, resolver evidence, Git availability and no unexpected skipped tests. Version pinning is not a full hash lock or security attestation; review dependency updates in separate PRs.
+
+### D-017 — Browser demo without a hosted agent service
+Use a fixed credential-free Actions workflow instead of an unnecessary web server or GUI. It exercises the installed CLI on two disposable repositories and scripts approvals only for those fixtures. Public completed runs are inspectable; manual dispatch requires repository access. No arbitrary user commands, external project execution or live agent claim.

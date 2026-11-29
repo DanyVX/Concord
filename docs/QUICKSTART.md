@@ -1,6 +1,12 @@
 # Concord CLI walkthrough
 
-Supported on Linux with Git and Python 3.11 or newer. Use a virtual environment. Concord coordinates trusted cooperative workers; it is not a sandbox.
+## Browser-only demonstration
+
+Open [Try Concord — scripted demo](https://github.com/DanyVX/Concord/actions/workflows/try-concord.yml). Inspect a completed run's summary and JSON artifacts, or use **Run workflow** on `main` if you have write access. Both compatible and incompatible fixtures execute; expected rejection is a passing demonstration, not accepted code. No user repository, arbitrary command or provider credential is accepted. Scripted approvals are fixture-only. The runner is disposable and artifacts expire after 14 days. For a real project, use the CLI and review each approval yourself.
+
+## Local walkthrough
+
+Supported on Linux with Git and tested on Python 3.11 and 3.12. Use a virtual environment. Concord coordinates trusted cooperative workers; it is not a sandbox.
 
 ```sh
 python -m pip install .

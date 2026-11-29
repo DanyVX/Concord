@@ -12,11 +12,12 @@ Human / CLI
   |     |-- provider launchers (experimental)
   |     +-- frozen checkpoint inbox/outbox / SQLite
   |           +-- worker CLI or MCP (read snapshot, buffer report)
-  |-- inspection (read-only event/status presentation)
+  |-- inspection + diagnostics (read-only status and explanations)
   |-- integration (quiescent histories + current reservations + pins)
   |     +-- detached integration worktree -> trusted checks
   |          -> exact commit approval -> create-only local review ref
   +-- demo / scripted benchmark (disposable fixtures)
+       +-- browser workflow (installed CLI, fixed cases only)
 ```
 
 ## Boundaries and authority
@@ -30,6 +31,7 @@ Human / CLI
 | workspaces.py / Git | Worktree identity, immutable commits, audited paths across linear history | Correct behavior or security isolation |
 | contracts.py / run.json | Base, source ref, pinned contract/check hashes | Semantic compatibility |
 | integration.py / integration-result.json | Recorded pinned check outcomes for candidate commit | Human acceptance, stable product correctness |
+| evidence.py / integration-failure.json | Create-only structured failure evidence | Raw output, acceptance or hostile-user integrity |
 | Git review ref | Actual publication of review candidate | Main merge or acceptance |
 | inspection.py | Read-only projection and next action | Freshness beyond recorded evidence |
 | benchmark.py | Scripted outcomes and elapsed time | Model performance or usability |
@@ -52,7 +54,7 @@ The worker MCP exposes only get_checkpoint and publish_report; CLI fallback has 
 | FR-04 | checkpoint.py, board.py, mcp_server.py; test_agent_mcp | Bounded frozen pages; no live push |
 | FR-05 | contracts.py; test_integration | New plan for revisions; hashes not semantics |
 | FR-06 | supervisor.py, inspection.py, CLI; test_supervisor, test_human_interface | Cooperative processes; inspection-only recovery |
-| FR-07 | workspaces.py, integration.py; test_workspaces, test_integration | Revalidate quiescent history; A-005 |
+| FR-07 | workspaces.py, integration.py; test_workspaces, test_integration | Revalidate quiescent history and pristine detached state; cooperative threat model |
 | FR-08 | integration.py; test_integration | Explicit local review publication only |
 | FR-09 | benchmark.py and checkpoint timing; test_benchmark | Scripted metrics; real usage/human telemetry outstanding |
 
