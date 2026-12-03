@@ -4,6 +4,7 @@ Planning does not import process supervision or create run state.
 """
 import hashlib
 import json
+import re
 from pathlib import Path
 
 from .board import BoardError, scopes_for, overlaps
@@ -33,16 +34,19 @@ def compile_handoffs(plan):
 
     needs = {}
     for edge in handoffs:
-        if not isinstance(edge, dict) or set(edge) != {"from", "to"}:
+        if not isinstance(edge, dict) or not {"from", "to"} <= set(edge) <= {"from", "to", "report_id"}:
             raise BoardError("INVALID_HANDOFF", "Each handoff needs a from checkpoint and a to step.")
         source, target = endpoint(edge["from"]), endpoint(edge["to"])
+        report_id = edge.get("report_id")
+        if "report_id" in edge and (not isinstance(report_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", report_id)):
+            raise BoardError("INVALID_HANDOFF", "Use a report ID of 1–64 letters, digits, underscores or hyphens.")
         if source[0] == target[0]:
             raise BoardError("INVALID_HANDOFF", "Handoffs must cross workers; local steps already run in order.")
         if source in needs.get(target, ()):
             raise BoardError("INVALID_HANDOFF", "Remove the duplicate handoff.")
-        needs.setdefault(target, set()).add(source)
+        needs.setdefault(target, {})[source] = report_id
 
-    remaining = {(name, number): needs.get((name, number), set()) |
+    remaining = {(name, number): set(needs.get((name, number), ())) |
                  ({(name, number - 1)} if number > 1 else set())
                  for name, count in counts.items() for number in range(1, count + 1)}
     while remaining:
@@ -50,7 +54,8 @@ def compile_handoffs(plan):
         if not ready:
             raise BoardError("HANDOFF_CYCLE", "Handoffs and local step order form a cycle; revise the plan before running.")
         remaining = {node: dependencies - ready for node, dependencies in remaining.items() if node not in ready}
-    return {target: tuple(sorted(sources)) for target, sources in needs.items()}
+    return {target: tuple((*source, report_id) for source, report_id in sorted(sources.items()))
+            for target, sources in needs.items()}
 
 
 def validate_plan(plan):

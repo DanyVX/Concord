@@ -8,6 +8,7 @@ MESSAGES = {
     "LINGERING_PROCESS": ("A command left active child processes.", "Confirm termination manually before touching preserved work."),
     "PEER_CHECKPOINT_FAILED": ("A synchronized peer failed an earlier checkpoint.", "Inspect the peer's failure; do not retry only this worker."),
     "HANDOFF_FAILED": ("A required peer checkpoint did not complete; this step did not start.", "Inspect the peer's failure and preserved work before starting a new reviewed run."),
+    "HANDOFF_REPORT_MISSING": ("The peer completed the checkpoint without the required handoff report; this step did not start.", "Check the source step and report ID, then review a new run."),
     "CHECKPOINT_UNREAD_PAGES": ("A synchronized checkpoint ended before all frozen pages were read.", "Use returned cursors to read every page in a new reviewed run."),
     "SCOPE_VIOLATION": ("Committed changes exceeded the assigned scope.", "Review the actual diff and revise the task or scope in a new plan."),
     "DIRTY_WORKSPACE": ("Uncommitted changes remain.", "Inspect preserved files; do not discard them automatically."),

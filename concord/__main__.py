@@ -38,7 +38,10 @@ def emit(data, as_json):
             label += " | " + worker["code"]
         print(label)
         for dependency in worker.get("waiting_on", []):
-            print(f"  Requires: {dependency['worker']} checkpoint {dependency['step']}")
+            report = f", report {dependency['report_id']}" if "report_id" in dependency else ""
+            print(f"  Requires: {dependency['worker']} checkpoint {dependency['step']}{report}")
+        if missing := worker.get("handoff_failure"):
+            print(f"  Missing handoff: {missing['worker']} checkpoint {missing['step']}, report {missing['report_id']}")
         if worker.get("diagnostic"):
             print("  Reason: "+worker["diagnostic"]["reason"])
             print("  Next: "+worker["diagnostic"]["next_action"])

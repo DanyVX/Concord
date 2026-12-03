@@ -64,10 +64,10 @@ class RunState:
                 CREATE TABLE control (id INTEGER PRIMARY KEY CHECK(id=1), intent TEXT,
                     state TEXT, base TEXT, updated REAL);
                 CREATE TABLE worker (id TEXT PRIMARY KEY, state TEXT, step INTEGER,
-                    total INTEGER, pid INTEGER, code TEXT, elapsed REAL, commit_sha TEXT, scopes TEXT, updated REAL);
+                    total INTEGER, pid INTEGER, code TEXT, elapsed REAL, commit_sha TEXT, scopes TEXT, updated REAL, handoff_failure TEXT);
             """)
             db.execute("INSERT INTO control VALUES (1,'run','starting',?,?)", (base, time.time()))
-            db.executemany("INSERT INTO worker VALUES (?,'pending',0,?,NULL,NULL,0,NULL,?,?)",
+            db.executemany("INSERT INTO worker VALUES (?,'pending',0,?,NULL,NULL,0,NULL,?,?,NULL)",
                            [(w["id"], len(w["steps"]), json.dumps(scopes_for(w["scopes"])),time.time()) for w in workers])
 
     def control(self, intent):
@@ -111,6 +111,9 @@ class RunState:
         for row in rows:
             row["workspace"] = str(self.root / "worktrees" / row["id"])
             row["scopes"] = json.loads(row["scopes"])
+            handoff_failure = row.pop("handoff_failure", None)
+            if handoff_failure is not None:
+                row["handoff_failure"] = json.loads(handoff_failure)
             if row["state"] != "running":
                 row["pid"] = None
             if row["state"] == "unknown":
@@ -126,11 +129,14 @@ class RunState:
         with self.connect() as db:
             db.execute("UPDATE control SET state=?,updated=? WHERE id=1", (state, time.time()))
 
-    def worker(self, name, state, step, *, pid=None, code=None, elapsed=0, commit=None):
+    def worker(self, name, state, step, *, pid=None, code=None, elapsed=0, commit=None, handoff_failure=None):
+        details = json.dumps(handoff_failure) if handoff_failure is not None else None
+        values = (state, step, pid, code, elapsed, commit, details)
         with self.connect() as db:
-            db.execute("UPDATE worker SET state=?,step=?,pid=?,code=?,elapsed=?,commit_sha=?,updated=? WHERE id=? "
-                       "AND (state IS NOT ? OR step IS NOT ? OR pid IS NOT ? OR code IS NOT ? OR elapsed IS NOT ? OR commit_sha IS NOT ?)",
-                       (state, step, pid, code, elapsed, commit, time.time(), name, state, step, pid, code, elapsed, commit))
+            db.execute("UPDATE worker SET state=?,step=?,pid=?,code=?,elapsed=?,commit_sha=?,handoff_failure=?,updated=? WHERE id=? "
+                       "AND (state IS NOT ? OR step IS NOT ? OR pid IS NOT ? OR code IS NOT ? OR elapsed IS NOT ? "
+                       "OR commit_sha IS NOT ? OR handoff_failure IS NOT ?)",
+                       (*values, time.time(), name, *values))
 
 
 def _exited(p):
@@ -172,6 +178,9 @@ def supervise(plan, root, *, allow_provider=False, expect_plan=None):
     preflight(plan, allow_provider)
     preview = review_plan(plan)
     handoffs = compile_handoffs(plan)
+    report_requirements = {binding for dependencies in handoffs.values()
+                           for binding in dependencies if binding[2] is not None}
+    committed_reports = {}
     if expect_plan is not None and expect_plan != preview['fingerprint']:
         raise BoardError('PLAN_CHANGED', 'The manifest or pinned base changed since review. Run plan again before approving.')
     root = Path(root).resolve()
@@ -243,6 +252,11 @@ def supervise(plan, root, *, allow_provider=False, expect_plan=None):
                             board.commit_checkpoint(n, i, snapshot, reports, reads,
                                 timing={"started": t0 - run_start, "ended": time.monotonic() - run_start},
                                 provider=w["steps"][i].get("provider"))
+                            # Only accepted by the board after this successful exit, never from a live outbox.
+                            for report in reports:
+                                key = (n, i + 1, report["request_id"])
+                                if report["kind"] == "handoff" and key in report_requirements:
+                                    committed_reports[key] = report["message"]
                             if reads:
                                 cursors[n] = snapshot["cursor"]
                             index[n] += 1
@@ -252,13 +266,21 @@ def supervise(plan, root, *, allow_provider=False, expect_plan=None):
                         update_worker(n, result, i, code=code, elapsed=totals[n])
                         done.add(n)
                         continue
-                    pending = [(peer, step) for peer, step in handoffs.get((n, i + 1), ())
-                               if index[peer] < step]
+                    dependencies = handoffs.get((n, i + 1), ())
+                    pending = [(peer, step) for peer, step, _ in dependencies if index[peer] < step]
+                    missing = next(((peer, step, report_id) for peer, step, report_id in dependencies
+                                    if report_id is not None and index[peer] >= step
+                                    and (peer, step, report_id) not in committed_reports), None)
                     if intent == "stop":
                         update_worker(n, "stopped", i, code="STOP_REQUESTED", elapsed=totals[n])
                         done.add(n)
                     elif intent == "pause":
                         update_worker(n, "paused", i, elapsed=totals[n])
+                    elif missing:
+                        peer, step, report_id = missing
+                        update_worker(n, "failed", i, code="HANDOFF_REPORT_MISSING", elapsed=totals[n],
+                                      handoff_failure={"worker": peer, "step": step, "report_id": report_id})
+                        done.add(n)
                     elif pending:
                         if any(peer in done for peer, _ in pending):
                             update_worker(n, "failed", i, code="HANDOFF_FAILED", elapsed=totals[n])
@@ -287,8 +309,15 @@ def supervise(plan, root, *, allow_provider=False, expect_plan=None):
                         step = w["steps"][i]
                         env = {k: v for k, v in os.environ.items() if k in ENV_KEYS}
                         env["GIT_TERMINAL_PROMPT"] = "0"
-                        cp = Checkpoint.create(root / "checkpoints" / n / (str(i) + ".sqlite3"),
-                                               board.checkpoint_snapshot(n, cursors[n]))
+                        snapshot = board.checkpoint_snapshot(n, cursors[n])
+                        required = [
+                            {"worker": peer, "step": number, "report_id": report_id,
+                             "message": committed_reports[peer, number, report_id], "trust": "unverified_agent_report"}
+                            for peer, number, report_id in dependencies if report_id is not None
+                        ]
+                        if required:
+                            snapshot["required_handoffs"] = required
+                        cp = Checkpoint.create(root / "checkpoints" / n / (str(i) + ".sqlite3"), snapshot)
                         checkpoints[n] = cp
                         env["CONCORD_CHECKPOINT"] = str(cp.path)
                         argv = step.get("argv")

@@ -101,7 +101,8 @@ def inspect_run(root):
                 if worker["state"] != "waiting_for_peer" and worker["code"] != "HANDOFF_FAILED":
                     continue
                 worker["waiting_on"] = [
-                    edge["from"] for edge in meta["handoffs"]
+                    {**edge["from"], **({"report_id": edge["report_id"]} if "report_id" in edge else {})}
+                    for edge in meta["handoffs"]
                     if edge["to"] == {"worker": worker["id"], "step": worker["step"] + 1}
                     and completed[edge["from"]["worker"]] < edge["from"]["step"]
                 ]

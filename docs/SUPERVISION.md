@@ -37,7 +37,17 @@ These are one-based manifest step numbers. Keep both workers in the plan. Use `c
 
 The destination waits for **all** named source checkpoints to complete and commit to the board. No unrelated step waits for those checkpoints. `concord status` names the incomplete prerequisite(s); an unmet prerequisite whose worker has terminated fails the waiting worker with `HANDOFF_FAILED` without launching the dependent command. Earlier completed work is preserved. A later failure does not undo a previously completed checkpoint, and final integration still requires both scope-checked submissions.
 
-Reports from a completed source checkpoint are available through the existing frozen inbox and cursor (or may already have been read by an earlier step). A checkpoint does not require a specific report, guarantee the worker read it, share its uncommitted files, or prove correctness. Peer text remains unverified. For payload-dependent commands, explicitly read the inbox and fail if the required handoff data is absent. There is no live context injection or automatic dependency inference.
+### Require an actual report
+
+For a content-dependent step, set `"report_id": "api-format"` on the edge alongside `from` and `to`. The source step must publish an unverified `handoff` with that request ID before its checkpoint commits:
+
+```sh
+concord-checkpoint report handoff 'Wire format v3 uses a JSON object' --request-id api-format
+```
+
+The destination can read the report from `required_handoffs` in its frozen checkpoint (CLI `concord-checkpoint read` or MCP `get_checkpoint`). That list is available even if an earlier step already consumed the event from the regular inbox; the regular cursor is never rewound. It carries the source worker, one-based step, report ID, message and `unverified_agent_report` trust label.
+
+A successful checkpoint without the exact report fails the destination with `HANDOFF_REPORT_MISSING`; status identifies the source and ID without printing the report message. A matching ID at a different checkpoint or with a different report kind does not count. Edges without a report ID still wait only for checkpoint completion. These gates do not verify the message's truth, guarantee the worker read it, or share uncommitted files. There is no live context injection or automatic dependency inference.
 
 ## Safety and HCI
 
