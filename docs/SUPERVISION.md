@@ -18,6 +18,27 @@ Manifest example (replace the repository path and commands with trusted local co
 {"repository":"/tmp/disposable-repo","run_id":"trial1","workers":[{"id":"backend","scopes":["backend"],"steps":[{"argv":["python","-c","print('checkpoint')"],"timeout":10}]},{"id":"frontend","scopes":["frontend"],"steps":[{"argv":["python","-c","print('checkpoint')"],"timeout":10}]}]}
 ```
 
+## Wait only for declared handoffs
+
+For two workers with uneven task lengths, put the cross-worker dependencies in a top-level `handoffs` array. For example, a frontend can finish its independent first step, then wait for the backend's first checkpoint before running its second step:
+
+```json
+{
+  "handoffs": [
+    {
+      "from": {"worker": "backend", "step": 1},
+      "to": {"worker": "frontend", "step": 2}
+    }
+  ]
+}
+```
+
+These are one-based manifest step numbers. Keep both workers in the plan. Use `concord plan` to review the edges before approval; they are included in the plan fingerprint. The planner rejects unknown steps, duplicate edges and cycles (including cycles involving local step order). A nonempty handoff list cannot be combined with `synchronize_checkpoints: true`. Existing plans keep their current behavior.
+
+The destination waits for **all** named source checkpoints to complete and commit to the board. No unrelated step waits for those checkpoints. `concord status` names the incomplete prerequisite(s); an unmet prerequisite whose worker has terminated fails the waiting worker with `HANDOFF_FAILED` without launching the dependent command. Earlier completed work is preserved. A later failure does not undo a previously completed checkpoint, and final integration still requires both scope-checked submissions.
+
+Reports from a completed source checkpoint are available through the existing frozen inbox and cursor (or may already have been read by an earlier step). A checkpoint does not require a specific report, guarantee the worker read it, share its uncommitted files, or prove correctness. Peer text remains unverified. For payload-dependent commands, explicitly read the inbox and fail if the required handoff data is absent. There is no live context injection or automatic dependency inference.
+
 ## Safety and HCI
 
 - Read-only status distinguishes pause_requested, paused, running, stop_requested, finished and recovery_required. Checkpoints count completed commands, not percent completion.

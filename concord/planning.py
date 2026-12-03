@@ -12,9 +12,50 @@ from .providers import validate_provider_step
 from .workspaces import _identifier, _git, _head, _line
 
 
+def compile_handoffs(plan):
+    """Validate cross-worker edges, including implicit local step order."""
+    handoffs = plan.get("handoffs", [])
+    if not isinstance(handoffs, list) or len(handoffs) > 128:
+        raise BoardError("INVALID_HANDOFF", "Use a list of up to 128 handoffs.")
+    if not handoffs:
+        return {}
+    if plan.get("synchronize_checkpoints"):
+        raise BoardError("INVALID_HANDOFF", "Choose explicit handoffs or lockstep synchronization, not both.")
+
+    counts = {w["id"]: len(w["steps"]) for w in plan["workers"]}
+
+    def endpoint(value):
+        if (not isinstance(value, dict) or set(value) != {"worker", "step"}
+                or not isinstance(value["worker"], str) or value["worker"] not in counts
+                or type(value["step"]) is not int or not 1 <= value["step"] <= counts[value["worker"]]):
+            raise BoardError("INVALID_HANDOFF", "Choose an existing worker and a one-based step number.")
+        return value["worker"], value["step"]
+
+    needs = {}
+    for edge in handoffs:
+        if not isinstance(edge, dict) or set(edge) != {"from", "to"}:
+            raise BoardError("INVALID_HANDOFF", "Each handoff needs a from checkpoint and a to step.")
+        source, target = endpoint(edge["from"]), endpoint(edge["to"])
+        if source[0] == target[0]:
+            raise BoardError("INVALID_HANDOFF", "Handoffs must cross workers; local steps already run in order.")
+        if source in needs.get(target, ()):
+            raise BoardError("INVALID_HANDOFF", "Remove the duplicate handoff.")
+        needs.setdefault(target, set()).add(source)
+
+    remaining = {(name, number): needs.get((name, number), set()) |
+                 ({(name, number - 1)} if number > 1 else set())
+                 for name, count in counts.items() for number in range(1, count + 1)}
+    while remaining:
+        ready = {node for node, dependencies in remaining.items() if not dependencies}
+        if not ready:
+            raise BoardError("HANDOFF_CYCLE", "Handoffs and local step order form a cycle; revise the plan before running.")
+        remaining = {node: dependencies - ready for node, dependencies in remaining.items() if node not in ready}
+    return {target: tuple(sorted(sources)) for target, sources in needs.items()}
+
+
 def validate_plan(plan):
     if (not isinstance(plan, dict) or not {"repository", "run_id", "workers"} <= set(plan)
-            or set(plan) - {"repository", "run_id", "workers", "synchronize_checkpoints", "contracts", "checks"}):
+            or set(plan) - {"repository", "run_id", "workers", "synchronize_checkpoints", "handoffs", "contracts", "checks"}):
         raise BoardError("INVALID_PLAN", "Provide repository, run_id and two workers.")
     if not isinstance(plan["repository"], str) or not plan["repository"]:
         raise BoardError("INVALID_PLAN", "Provide a repository path.")
@@ -50,6 +91,7 @@ def validate_plan(plan):
                 if (not isinstance(argv, list) or not 1 <= len(argv) <= 128
                         or any(not isinstance(a, str) or not a or "\0" in a or len(a) > 16000 for a in argv)):
                     raise BoardError("INVALID_PLAN", "Use a nonempty argument array.")
+    compile_handoffs(plan)
     if plan.get("synchronize_checkpoints") and len({len(w["steps"]) for w in workers}) != 1:
         raise BoardError("INVALID_PLAN", "Synchronized workers need equal numbers of steps.")
     validate_specs(plan.get("contracts", []), plan.get("checks", []), assigned)

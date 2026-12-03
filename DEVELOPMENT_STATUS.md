@@ -4,6 +4,10 @@
 
 The credential-free alpha and all revamp Sectors 00–11 are accepted within engineering scope. [Final acceptance in PR #43](https://github.com/DanyVX/Concord/pull/43#issuecomment-7252557998) records the merged revision and verification. Sector 12 is the active authenticated live-validation gate; it is blocked on owner-authorized credentials and billing consent.
 
+## Handoff engineering candidate (H-001)
+
+This scoped branch addresses the measured lockstep delay without advancing or waiving Sector 12. Base: `aa68334202e06400bb34b6fb188078e151c0fcc2`. Review [the handoff manifest and limits](docs/SUPERVISION.md#wait-only-for-declared-handoffs), then use the candidate PR's exact-head test evidence to decide acceptance. No live providers, billing, independent review or main merge are implied.
+
 ## Accepted Sector 11 engineering revision
 `4ca015ad28cdcae13e3d47c57dd83265350304e2` — [core CI](https://github.com/DanyVX/Concord/actions/runs/46238535201), [browser demo](https://github.com/DanyVX/Concord/actions/runs/46238535224), [candidate provider preflight](https://github.com/DanyVX/Concord/actions/runs/46238407894). Final acceptance records 93 regression tests per Python 3.11 and 3.12, no skips, installed wheel and nine scripted outcomes, successful review-only publication and expected rejection. Core matrix, package and both browser jobs succeeded; preflight succeeded and paid job was skipped. No provider calls. This is an evidence anchor, not a permanent dispatch SHA; review actual current main before any live run.
 

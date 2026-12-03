@@ -14,7 +14,7 @@ from .workspaces import WorkspaceManager
 from .checkpoint import Checkpoint
 from .contracts import save_run
 from .providers import preflight, provider_argv, provider_environment
-from .planning import validate_plan, review_plan  # legacy validate_plan import remains supported
+from .planning import compile_handoffs, validate_plan, review_plan  # legacy validate_plan import remains supported
 
 TERMINAL = {"scope_checked", "failed", "stopped", "timed_out", "recovery_required"}
 ENV_KEYS = {"PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR"}
@@ -171,6 +171,7 @@ def supervise(plan, root, *, allow_provider=False, expect_plan=None):
     validate_plan(plan)
     preflight(plan, allow_provider)
     preview = review_plan(plan)
+    handoffs = compile_handoffs(plan)
     if expect_plan is not None and expect_plan != preview['fingerprint']:
         raise BoardError('PLAN_CHANGED', 'The manifest or pinned base changed since review. Run plan again before approving.')
     root = Path(root).resolve()
@@ -251,11 +252,19 @@ def supervise(plan, root, *, allow_provider=False, expect_plan=None):
                         update_worker(n, result, i, code=code, elapsed=totals[n])
                         done.add(n)
                         continue
+                    pending = [(peer, step) for peer, step in handoffs.get((n, i + 1), ())
+                               if index[peer] < step]
                     if intent == "stop":
                         update_worker(n, "stopped", i, code="STOP_REQUESTED", elapsed=totals[n])
                         done.add(n)
                     elif intent == "pause":
                         update_worker(n, "paused", i, elapsed=totals[n])
+                    elif pending:
+                        if any(peer in done for peer, _ in pending):
+                            update_worker(n, "failed", i, code="HANDOFF_FAILED", elapsed=totals[n])
+                            done.add(n)
+                        else:
+                            update_worker(n, "waiting_for_peer", i, elapsed=totals[n])
                     elif plan.get("synchronize_checkpoints") and any(j < i for other, j in index.items() if other != n):
                         if any(other in done and j < i for other, j in index.items() if other != n):
                             update_worker(n, "failed", i, code="PEER_CHECKPOINT_FAILED", elapsed=totals[n])
