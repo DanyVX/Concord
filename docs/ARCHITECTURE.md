@@ -1,6 +1,6 @@
 # Concord — as-built architecture (alpha)
 
-The original architectural proposal is historical. This map describes the implementation and deliberately excludes unimplemented task graphs, lease expiry, automatic takeover and generalized orchestration.
+The original architectural proposal is historical. This map describes the implementation and deliberately excludes generalized task graphs, lease expiry, automatic takeover and generalized orchestration.
 
 ```text
 Human / CLI
@@ -40,7 +40,7 @@ Git and SQLite are separate authorities, not a distributed atomic transaction. R
 
 ## Lifecycle and interfaces
 
-A reviewed plan contains exactly two disjoint worker scopes and bounded command steps; synchronized mode requires equal step counts. Runtime states include pending, running, checkpoint, waiting_for_peer, paused, scope_checked, failed, stopped, timed_out and recovery_required. Run intent is separate from observed state; pause is cooperative at command exit, stop interrupts writes. A scope-checked submission is not integrated or accepted. Integration records awaiting_approval; publication creates a local review branch for the exact checked SHA. Main is not automatically changed.
+A reviewed plan contains exactly two disjoint worker scopes and bounded command steps; legacy synchronized mode requires equal step counts. An opt-in handoff list can gate individual steps on committed peer checkpoints, even with unequal counts. Runtime states include pending, running, checkpoint, waiting_for_peer, paused, scope_checked, failed, stopped, timed_out and recovery_required. Run intent is separate from observed state; pause is cooperative at command exit, stop interrupts writes. A scope-checked submission is not integrated or accepted. Integration records awaiting_approval; publication creates a local review branch for the exact checked SHA. Main is not automatically changed.
 
 The worker MCP exposes only get_checkpoint and publish_report; CLI fallback has equivalent read/report functions. No ownership, approval, execution or admin tool is exposed. Provider adapters use explicit opt-in and credential preflight; authenticated compatibility is unverified (#11). Checkpoints do not inject unsolicited mid-command context; bounded frozen inbox paging is described in AGENT_MCP.md.
 
@@ -49,7 +49,7 @@ The worker MCP exposes only get_checkpoint and publish_report; CLI fallback has 
 | Requirement | Current implementation and tests | Limit |
 |---|---|---|
 | FR-01 | workspaces.py; test_workspaces | Git separation, not sandbox |
-| FR-02 | planning.py, supervisor.py; test_planning, test_supervisor | Manual split and optional stage synchronization, no DAG |
+| FR-02 | planning.py, supervisor.py; test_planning, test_supervisor | Manual split, optional lockstep or explicit acyclic peer checkpoints; no general task graph |
 | FR-03 | board.py; test_board | Advisory scope ownership |
 | FR-04 | checkpoint.py, board.py, mcp_server.py; test_agent_mcp | Bounded frozen pages; no live push |
 | FR-05 | contracts.py; test_integration | New plan for revisions; hashes not semantics |

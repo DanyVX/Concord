@@ -95,6 +95,16 @@ def inspect_run(root):
         meta=json.loads((root/"run.json").read_text(encoding="utf-8"))
         data["contracts"]=meta["contracts"]
         data["checks"]=meta["checks"]
+        if meta.get("handoffs"):
+            completed = {worker["id"]: worker["step"] for worker in data["workers"]}
+            for worker in data["workers"]:
+                if worker["state"] != "waiting_for_peer" and worker["code"] != "HANDOFF_FAILED":
+                    continue
+                worker["waiting_on"] = [
+                    edge["from"] for edge in meta["handoffs"]
+                    if edge["to"] == {"worker": worker["id"], "step": worker["step"] + 1}
+                    and completed[edge["from"]["worker"]] < edge["from"]["step"]
+                ]
         data["integration"]=integration_view(root,meta)
     except (OSError,ValueError,KeyError,TypeError):
         data.update(contracts=[],checks=[],integration={"state":"evidence_unavailable","accepted":False})

@@ -37,6 +37,8 @@ def emit(data, as_json):
         if worker["code"]:
             label += " | " + worker["code"]
         print(label)
+        for dependency in worker.get("waiting_on", []):
+            print(f"  Requires: {dependency['worker']} checkpoint {dependency['step']}")
         if worker.get("diagnostic"):
             print("  Reason: "+worker["diagnostic"]["reason"])
             print("  Next: "+worker["diagnostic"]["next_action"])

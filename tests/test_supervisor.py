@@ -126,6 +126,76 @@ class SupervisorTests(unittest.TestCase):
         self.assert_main()
         self.assertEqual(len(Board(self.run_dir / "board.sqlite3").status()["reservations"]), 2)
 
+    def add_handoff(self, plan, *, after=1, before=2):
+        plan["handoffs"] = [{"from": {"worker": "alpha", "step": after},
+                             "to": {"worker": "beta", "step": before}}]
+        self.manifest.write_text(json.dumps(plan))
+
+    def checkpoint_code(self):
+        source = str(Path(__file__).resolve().parents[1])
+        return (
+            f"import os, sys; sys.path.insert(0,{source!r}); "
+            "from concord.checkpoint import Checkpoint; "
+            "cp=Checkpoint(os.environ['CONCORD_CHECKPOINT']); "
+        )
+
+    def test_only_dependent_step_waits_and_receives_committed_handoff(self):
+        gate = self.root / "release-backend"
+        unrelated = self.root / "independent-frontend"
+        released = self.root / "dependent-frontend"
+        hold = self.root / "finish-backend"
+        producer = self.step(
+            "from pathlib import Path; import time; " + self.checkpoint_code() +
+            "cp.report('handoff','wire-format-v2','format-v2'); " +
+            f"gate=Path({str(gate)!r}); " +
+            "\nwhile not gate.exists(): time.sleep(.02)"
+        )
+        consumer = self.step(
+            "from pathlib import Path; " + self.checkpoint_code() +
+            "assert any(e['worker']=='alpha' and e['kind']=='handoff' and "
+            "e['payload']['message']=='wire-format-v2' for e in cp.read()['events']); " +
+            f"Path({str(released)!r}).touch(); " + self.commit("frontend")["argv"][2]
+        )
+        backend_commit = self.step(
+            "from pathlib import Path; import time; " +
+            f"hold=Path({str(hold)!r}); " +
+            "\nwhile not hold.exists(): time.sleep(.02)\n" + self.commit("backend")["argv"][2]
+        )
+        plan = self.plan([producer, backend_commit], [
+            self.step(f"from pathlib import Path; Path({str(unrelated)!r}).touch()"),
+            consumer, self.step("pass"),
+        ])
+        self.add_handoff(plan)
+        p = self.start()
+        status = self.wait_for(lambda s: s["workers"][1]["state"] == "waiting_for_peer")
+        self.assertTrue(unrelated.exists())
+        self.assertFalse(released.exists())
+        self.assertEqual(status["workers"][1]["waiting_on"], [{"worker": "alpha", "step": 1}])
+        self.assertIn("Requires: alpha checkpoint 1", self.cli("status", self.run_dir).stdout)
+        gate.touch()
+        status = self.wait_for(lambda s: s["workers"][1]["state"] == "scope_checked")
+        self.assertTrue(released.exists())
+        self.assertEqual(status["workers"][0]["state"], "running")
+        hold.touch()
+        result = self.finish(p)
+        self.assertEqual([w["step"] for w in result["workers"]], [2, 3])
+        self.assertTrue(all(w["state"] == "scope_checked" for w in result["workers"]))
+        self.assert_main()
+
+    def test_failed_handoff_does_not_launch_consumer_or_publish_report(self):
+        failed = self.step(self.checkpoint_code() +
+                           "cp.report('handoff','not published','discarded'); raise SystemExit(7)")
+        marker = self.root / "consumer-ran"
+        plan = self.plan([failed], [self.step(f"from pathlib import Path; Path({str(marker)!r}).touch()")])
+        self.add_handoff(plan, before=1)
+        result = self.finish(self.start(), 1)
+        self.assertEqual([w["code"] for w in result["workers"]], ["PROCESS_EXIT_7", "HANDOFF_FAILED"])
+        self.assertFalse(marker.exists())
+        self.assertEqual(result["workers"][1]["waiting_on"], [{"worker": "alpha", "step": 1}])
+        activity = self.cli("activity", self.run_dir, "--json", "--details").stdout
+        self.assertNotIn("not published", activity)
+        self.assert_main()
+
     def test_stop_preserves_uncommitted_work_and_reservations(self):
         self.plan([self.step("from pathlib import Path; import time; Path('backend/keep.txt').write_text('keep'); time.sleep(30)", 60)],
                   [self.step("import time; time.sleep(30)", 60)])

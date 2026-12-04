@@ -66,6 +66,8 @@ def save_run(root, manager, plan, *, preview=None):
     data = {"repository": str(manager.repository), "run_id": manager.run_id, "source_ref": source_ref,
             "base": manager.base_sha, "contracts": pins(manager.repository, manager.base_sha, plan.get("contracts", [])),
             "checks": pins(manager.repository, manager.base_sha, plan.get("checks", []))}
+    if plan.get("handoffs"):
+        data["handoffs"] = plan["handoffs"]
     if preview is not None:
         if preview["base"] != data["base"] or preview["source_ref"] != data["source_ref"] or preview["contracts"] != data["contracts"] or preview["checks"] != data["checks"]:
             raise BoardError("PLAN_CHANGED", "Source reference or protected inputs changed after review; no workers were started.")
