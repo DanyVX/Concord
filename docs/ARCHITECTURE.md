@@ -5,7 +5,7 @@ The original architectural proposal is historical. This map describes the implem
 ```text
 Human / CLI
   |-- planning (manifest, Git base, pins, fingerprint)
-  |-- supervisor (two cooperative subprocesses)
+  |-- supervisor (2–8 cooperative subprocesses)
   |     |-- Board / SQLite (scopes, tokens, events)
   |     |-- RunState / SQLite (observed lifecycle, control intent)
   |     |-- WorkspaceManager / Git (per-worker branches/worktrees)
@@ -29,7 +29,7 @@ Human / CLI
 | supervisor.py / runtime.sqlite3 | Observed worker lifecycle and human intent; process-group supervision | Heartbeat after supervisor loss |
 | checkpoint.py / per-step SQLite | Immutable snapshot and bounded buffered reports; seal/discard | Truth of agent claims or model compliance |
 | workspaces.py / Git | Worktree identity, immutable commits, audited paths across linear history | Correct behavior or security isolation |
-| contracts.py / run.json | Base, source ref, pinned contract/check hashes | Semantic compatibility |
+| contracts.py / run.json | Base, source ref, worker roster, pinned contract/check hashes | Semantic compatibility |
 | integration.py / integration-result.json | Recorded pinned check outcomes for candidate commit | Human acceptance, stable product correctness |
 | evidence.py / integration-failure.json | Create-only structured failure evidence | Raw output, acceptance or hostile-user integrity |
 | Git review ref | Actual publication of review candidate | Main merge or acceptance |
@@ -40,7 +40,7 @@ Git and SQLite are separate authorities, not a distributed atomic transaction. R
 
 ## Lifecycle and interfaces
 
-A reviewed plan contains exactly two disjoint worker scopes and bounded command steps; legacy synchronized mode requires equal step counts. An opt-in handoff list can gate individual steps on committed peer checkpoints, even with unequal counts. Runtime states include pending, running, checkpoint, waiting_for_peer, paused, scope_checked, failed, stopped, timed_out and recovery_required. Run intent is separate from observed state; pause is cooperative at command exit, stop interrupts writes. A scope-checked submission is not integrated or accepted. Integration records awaiting_approval; publication creates a local review branch for the exact checked SHA. Main is not automatically changed.
+A reviewed plan contains 2–8 workers with mutually disjoint writable scopes and bounded command steps; legacy synchronized mode requires equal step counts. An opt-in handoff list can gate individual steps on committed peer checkpoints, even with unequal counts. Runtime states include pending, running, checkpoint, waiting_for_peer, paused, scope_checked, failed, stopped, timed_out and recovery_required. Run intent is separate from observed state; pause is cooperative at command exit, stop interrupts writes. A completed dependency checkpoint confirms successful command completion, not a test-passing Git commit. A scope-checked submission is not integrated or accepted. Integration checks every worker against the reviewed roster, runtime and board; legacy two-worker descriptors without a roster remain readable. Integration records awaiting_approval; publication creates a local review branch for the exact checked SHA. Main is not automatically changed.
 
 The worker MCP exposes only get_checkpoint and publish_report; CLI fallback has equivalent read/report functions. No ownership, approval, execution or admin tool is exposed. Provider adapters use explicit opt-in and credential preflight; authenticated compatibility is unverified (#11). Checkpoints do not inject unsolicited mid-command context; bounded frozen inbox paging is described in AGENT_MCP.md.
 
