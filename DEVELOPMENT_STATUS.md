@@ -4,9 +4,9 @@
 
 The credential-free alpha and all revamp Sectors 00–11 are accepted within engineering scope. [Final acceptance in PR #43](https://github.com/DanyVX/Concord/pull/43#issuecomment-7252557998) records the merged revision and verification. Sector 12 is the active authenticated live-validation gate; it is blocked on owner-authorized credentials and billing consent.
 
-## Handoff engineering candidate (H-001)
+## Dependency-aware scheduling (H-001; Checkpoint A accepted)
 
-This scoped branch addresses the measured lockstep delay without advancing or waiving Sector 12. Base: `aa68334202e06400bb34b6fb188078e151c0fcc2`. Review [the handoff manifest and limits](docs/SUPERVISION.md#wait-only-for-declared-handoffs), then use the candidate PR's exact-head test evidence to decide acceptance. No live providers, billing, independent review or main merge are implied.
+[PR #46](https://github.com/DanyVX/Concord/pull/46) merged at `a26323ff601b7895b34787887b0a6780d8d1ac7f`; [main CI](https://github.com/DanyVX/Concord/actions/runs/47275639171) passed 99 tests on both Python versions. Checkpoint A closed. [Dependency checkpoints](docs/SUPERVISION.md#wait-only-for-declared-handoffs) prove command completion, not test-passing Git commits. Owner-authorized local-test substitution applies only to this job/environment.
 
 ## Accepted Sector 11 engineering revision
 `4ca015ad28cdcae13e3d47c57dd83265350304e2` — [core CI](https://github.com/DanyVX/Concord/actions/runs/46238535201), [browser demo](https://github.com/DanyVX/Concord/actions/runs/46238535224), [candidate provider preflight](https://github.com/DanyVX/Concord/actions/runs/46238407894). Final acceptance records 93 regression tests per Python 3.11 and 3.12, no skips, installed wheel and nine scripted outcomes, successful review-only publication and expected rejection. Core matrix, package and both browser jobs succeeded; preflight succeeded and paid job was skipped. No provider calls. This is an evidence anchor, not a permanent dispatch SHA; review actual current main before any live run.
@@ -43,6 +43,10 @@ Original baseline: [71-test CI](https://github.com/DanyVX/Concord/actions/runs/4
 
 Trusted cooperative Linux processes only. No sandbox, production readiness, real-model performance or formal accessibility claim. Author-side implementation and review, not independent Codex execution or independent human review. No registry publication, license grant, automatic push, merge into main or takeover by Concord workers.
 
-## Next action
+## Milestone 2 — current work
+
+[Master tracker #45](https://github.com/DanyVX/Concord/issues/45), [item 2.1 PR #47](https://github.com/DanyVX/Concord/pull/47), [design](docs/MILESTONE_2.md). Item 2.1 candidate generalizes the scheduler's existing worker list and integration roster to 2–8; acceptance is pending exact-head and post-merge verification recorded in the PR and master tracker. Items 2.2–2.6 remain gated. No paid calls, live authentication or GUI work.
+
+## External validation (separate gate)
 
 Sector 12: follow [live trial instructions](docs/LIVE_TRIAL.md) and [issue #11](https://github.com/DanyVX/Concord/issues/11). Record the authorized attempt and evidence against the reviewed current revision. Missing credentials, declined consent, failed execution or missing evidence are not a pass. Do not retry automatically or close #11 without authenticated evidence. Independent HCI/security review (#15), real comparative evaluation (#18), licensing and release remain open. Product UI work requires actual usability findings and a reviewed scope decision.

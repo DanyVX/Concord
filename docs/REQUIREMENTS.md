@@ -7,7 +7,7 @@ Developers supervising concurrent coding agents must manually reconcile task own
 Developers familiar with Git and at least one coding agent. Validate this assumption through interviews before expanding the audience.
 
 ## Functional requirements
-- FR-01: Initialize two isolated worktrees from one recorded base commit.
+- FR-01: Initialize 2–8 separate worktrees from one recorded base commit.
 - FR-02: Assign explicit tasks, dependencies and normalized path scopes.
 - FR-03: Atomically grant or deny overlapping reservations.
 - FR-04: Publish typed events and pull versioned updates at checkpoints only.
@@ -28,10 +28,10 @@ Developers familiar with Git and at least one coding agent. Validate this assump
 - Meet applicable HCI acceptance requirements in HCI.md.
 
 ## Out of scope
-Automatic decomposition, symbol locks, distributed storage, predictive scheduling, full GUI, more than two workers, adversarial sandboxing.
+Automatic decomposition, symbol locks, distributed storage, predictive scheduling, full GUI, unbounded worker counts, adversarial sandboxing.
 
 ## Release constraint
 Cooperative agents only until externally enforced security boundaries are implemented. Never advertise worktrees as security isolation.
 
 ## Sector 01 product scope
-The alpha serves Git-literate developers supervising two trusted local workers on a manually reviewed task split. FR-02 dependency support is limited to legacy synchronized stages or explicit cross-worker checkpoint dependencies; FR-09 real-model usage and human-intervention telemetry are not implemented. Do not add broad orchestration, automatic task splitting, GUI, distributed coordination or finer-grained locks merely to match competitors. Prioritize complete checkpoint delivery, reliable recovery, tested candidate identity, human approval and safe diagnostics. Evaluate usefulness against sequential and uncoordinated worktree baselines before making performance claims. See RESEARCH.md.
+The alpha serves Git-literate developers supervising 2–8 trusted local workers on a manually reviewed task split. FR-02 dependency support is limited to legacy synchronized stages or explicit cross-worker checkpoint dependencies; FR-09 real-model usage and human-intervention telemetry are not implemented. Do not add broad orchestration, automatic task splitting, GUI, distributed coordination or finer-grained locks merely to match competitors. Prioritize complete checkpoint delivery, reliable recovery, tested candidate identity, human approval and safe diagnostics. Evaluate usefulness against sequential and uncoordinated worktree baselines before making performance claims. See RESEARCH.md.

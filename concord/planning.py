@@ -6,7 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from .board import BoardError, scopes_for, overlaps
+from .board import BoardError, scopes_for, overlaps, MAX_WORKERS
 from .contracts import validate_specs, pins
 from .providers import validate_provider_step
 from .workspaces import _identifier, _git, _head, _line
@@ -56,15 +56,15 @@ def compile_handoffs(plan):
 def validate_plan(plan):
     if (not isinstance(plan, dict) or not {"repository", "run_id", "workers"} <= set(plan)
             or set(plan) - {"repository", "run_id", "workers", "synchronize_checkpoints", "handoffs", "contracts", "checks"}):
-        raise BoardError("INVALID_PLAN", "Provide repository, run_id and two workers.")
+        raise BoardError("INVALID_PLAN", "Provide repository, run_id and workers.")
     if not isinstance(plan["repository"], str) or not plan["repository"]:
         raise BoardError("INVALID_PLAN", "Provide a repository path.")
     _identifier(plan["run_id"])
     if type(plan.get("synchronize_checkpoints", False)) is not bool:
         raise BoardError("INVALID_PLAN", "synchronize_checkpoints must be true or false.")
     workers = plan["workers"]
-    if not isinstance(workers, list) or len(workers) != 2:
-        raise BoardError("INVALID_PLAN", "Exactly two workers are supported.")
+    if not isinstance(workers, list) or not 2 <= len(workers) <= MAX_WORKERS:
+        raise BoardError("INVALID_PLAN", f"Provide 2 to {MAX_WORKERS} workers.")
     ids, assigned = set(), []
     for w in workers:
         if not isinstance(w, dict) or set(w) != {"id", "scopes", "steps"}:

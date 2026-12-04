@@ -33,7 +33,7 @@ This runs nine scripted A/B/C smoke trials using real Git repositories and pinne
 
 ## Architecture
 
-- Separate Git worktrees and transactional scope reservations.
+- Reviewed plans with 2–8 cooperative workers, separate Git worktrees and transactional scope reservations.
 - Ordered, checkpoint-bound reports and explicit unverified-agent trust labels.
 - Supervised worker processes with pause, resume, emergency stop and recovery inspection.
 - Immutable contract/check pins and exact-commit approval before creating a review branch.
@@ -49,6 +49,7 @@ GitHub Actions tests Python 3.11 and 3.12, exercises Git and MCP, and builds and
 - [Quick start](docs/QUICKSTART.md)
 - [Requirements](docs/REQUIREMENTS.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [Milestone 2 design and tracker](docs/MILESTONE_2.md)
 - [HCI](docs/HCI.md)
 - [Prior-art comparison](docs/RESEARCH.md)
 - [Evaluation protocol](docs/EVALUATION.md)

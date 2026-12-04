@@ -72,7 +72,7 @@ class Parser(argparse.ArgumentParser):
 
 
 def parser():
-    p = Parser(prog="concord", description="Supervise two cooperative coding workers. Not a security sandbox.")
+    p = Parser(prog="concord", description="Supervise 2–8 cooperative coding workers. Not a security sandbox.")
     from importlib.metadata import version, PackageNotFoundError
     try:
         package_version = version("concord-coordination")

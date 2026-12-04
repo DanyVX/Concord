@@ -66,6 +66,7 @@ def save_run(root, manager, plan, *, preview=None):
     data = {"repository": str(manager.repository), "run_id": manager.run_id, "source_ref": source_ref,
             "base": manager.base_sha, "contracts": pins(manager.repository, manager.base_sha, plan.get("contracts", [])),
             "checks": pins(manager.repository, manager.base_sha, plan.get("checks", []))}
+    data["workers"] = sorted(w["id"] for w in plan["workers"])
     if plan.get("handoffs"):
         data["handoffs"] = plan["handoffs"]
     if preview is not None:

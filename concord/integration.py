@@ -9,7 +9,7 @@ import stat
 import sys
 import time
 
-from .board import Board, BoardError
+from .board import Board, BoardError, MAX_WORKERS
 from .contracts import blob, digest, verify_pins
 from .evidence import write_evidence
 from .workspaces import WorkspaceManager, Workspace, SHA, _git, _head, _line, _common
@@ -34,18 +34,29 @@ def context(root):
     state = RunState(root).snapshot()
     if state["supervisor_active"] or state["run"]["state"] != "finished":
         raise BoardError("RUN_NOT_FINISHED", "Wait for a finished, quiescent run. Recover interrupted workers manually.")
-    if state["run"]["base"] != meta["base"] or len(state["workers"]) != 2:
+    if state["run"]["base"] != meta["base"]:
         raise BoardError("RUN_MISMATCH", "Run identity does not match the recorded base.")
+    observed = sorted(row["id"] for row in state["workers"])
+    # Pre-N-worker descriptors did not contain a roster. Only the original
+    # two-worker shape is eligible for that compatibility path.
+    expected = meta.get("workers", observed if len(observed) == 2 else None)
+    if (not isinstance(expected, list) or not 2 <= len(expected) <= MAX_WORKERS
+            or any(not isinstance(name, str) for name in expected)
+            or len({name.casefold() for name in expected}) != len(expected)
+            or sorted(expected) != observed):
+        raise BoardError("RUN_MISMATCH", "Runtime worker roster differs from the reviewed run.")
     if not meta["contracts"] or not meta["checks"]:
         raise BoardError("PINS_REQUIRED", "Start an approved run with at least one contract and one acceptance check.")
     manager = WorkspaceManager(meta["repository"], root / "worktrees", meta["run_id"], base_sha=meta["base"])
     board = Board(root / "board.sqlite3")
+    if board.status()["workers"] != observed:
+        raise BoardError("RUN_MISMATCH", "Board worker roster differs from the reviewed run.")
     verify_pins(manager.repository, meta["base"], meta["contracts"] + meta["checks"])
     candidates = []
     for row in sorted(state["workers"], key=lambda r: r["id"]):
         sha = row["commit_sha"]
         if row["state"] != "scope_checked" or not isinstance(sha, str) or not SHA.fullmatch(sha):
-            raise BoardError("SUBMISSION_MISSING", "Both workers need scope-checked commits.")
+            raise BoardError("SUBMISSION_MISSING", "Every worker needs a scope-checked commit.")
         ws = manager.workspace(row["id"])
         manager._verify_workspace(ws)
         manager._clean(ws)

@@ -29,7 +29,8 @@ CREATE TABLE IF NOT EXISTS events (
     recorded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 """
-MAX_CHECKPOINT_EVENTS = 2048
+MAX_WORKERS = 8
+MAX_CHECKPOINT_EVENTS = 8192
 REPORT_TYPES = frozenset({"plan", "progress", "decision_proposal", "blocker", "handoff"})
 
 
