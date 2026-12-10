@@ -1,5 +1,5 @@
-# Evidence and provenance — 2026-12-10
-Successor inspected GitHub refs, contents, PR lists, tracker, PR comments and CI workflow/job metadata. No runtime source audit, raw CI log inspection, local suite execution or independent Observer verdict in this continuity handoff. Full original chat not recovered. Historical records report counts; direct metadata confirms workflow/job success. Refresh and independently verify.
+# Evidence and provenance — historical continuity snapshot (2026-12-10)
+Successor inspected GitHub refs, contents, PR lists, tracker, PR comments and CI workflow/job metadata. No runtime source audit, raw CI log inspection, local suite execution or independent Observer verdict in this continuity handoff. Full original chat not recovered. Historical records report counts; direct metadata confirms workflow/job success. This describes the original continuity handoff, not live CI or a current verdict. Refresh and independently verify via [live lookup](COLLABORATION_PROTOCOL.md#live-lookup-and-precedence), [governance #49](https://github.com/DanyVX/Concord/issues/49) and [PR #48](https://github.com/DanyVX/Concord/pull/48). Later review/handoff comments are editable locators; commit-pinned files/trees and checkout evidence establish technical identity.
 
 | Evidence | Link / status |
 |---|---|

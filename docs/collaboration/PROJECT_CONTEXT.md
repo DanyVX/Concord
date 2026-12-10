@@ -1,4 +1,4 @@
-# Project context
+# Project context — engineering snapshot (2026-12-10)
 Concord coordinates parallel coding agents contributing toward a common repository. Four core principles: parallel work, shared awareness, no unsolicited interruption, model independence. Prioritize demonstrable usefulness over feature parity; no novelty or superiority claim without comparative evidence. Engine before GUI. Human control, evidence provenance, recovery and constrained scopes are fundamental.
 
 ## Current architecture (as documented at 2bc0c9c)
@@ -10,6 +10,7 @@ Concord coordinates parallel coding agents contributing toward a common reposito
 - 2–8 workers, disjoint writable scopes, legacy fingerprints/descriptor compatibility, exact roster validation, frozen inbox capacity 8192 with 100-event pages. No second scheduler or new dependency introduced by 2.1.
 
 ## Governing records
+This snapshot describes the engineering baseline, not current authorization or a live status tracker. Follow [live lookup](COLLABORATION_PROTOCOL.md#live-lookup-and-precedence), [development status](../../DEVELOPMENT_STATUS.md), [governance #49](https://github.com/DanyVX/Concord/issues/49) and engine #45 for their respective roles. Engine 2.2 is paused during the governance assignment.
 Read root AGENTS.md, DEVELOPMENT_STATUS.md, SECURITY.md, docs/REVAMP.md, AUDIT.md, DECISIONS.md, REQUIREMENTS.md, ARCHITECTURE.md, SUPERVISION.md, AGENT_MCP.md, INTEGRATION.md, HCI.md, RESEARCH.md, ROADMAP.md, MILESTONE_2.md and tracker #45. Canonical docs and owner-approved scope take precedence over this summary. Resolve disagreement explicitly.
 
 ## Product boundaries

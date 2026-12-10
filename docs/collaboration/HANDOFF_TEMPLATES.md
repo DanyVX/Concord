@@ -9,7 +9,10 @@ Actual changed paths; behavior before -> after:
 Decision IDs, alternatives and rationale:
 Tests added; legacy test preservation:
 Commands/environment/exit codes/exact tested SHA:
-CI run/job/attempt, checkout SHA, counts, skips, package/demo:
+CI run/job/attempt, actual checkout SHA, counts, skips, package/demo:
+If synthetic PR merge: base/head parents, merge tree and head tree identity (or explain difference):
+Docs-only: allowlist, removed paths, unchanged non-Markdown hashes, claim/source checks, relative path/fragment counts, external URLs checked/unchecked, EOF normalization:
+N/A checks with rationale; no new runtime tests for prose-only fixes:
 Failures, fixes, rechecks:
 Evidence links (diff, files, logs, artifacts):
 Unverified claims, local limitations, exception authorization:
@@ -26,7 +29,9 @@ Observed / recorded / inferred / proposed / blocked:
 Findings: ID, severity, path:line/link, why, reproduction, fix, acceptance test
 Research: primary source, date/version, claim, applicability, alternative, tradeoff
 Compatibility/concurrency/recovery/security/HCI/test adequacy:
-Exact-SHA CI and local reproduction; gaps:
+Exact-SHA CI and local reproduction; gaps; actual checkout/merge parents/tree proof:
+Docs-only: claim/source/link checks, allowlist, unchanged non-Markdown hashes; N/A rationale:
+Prior authorship, shared identity and separate conversation disclosure:
 Acceptance conditions, residual risks:
 Owner decisions needed:
 Next prompt:
@@ -41,7 +46,7 @@ Problem, baseline and rationale:
 Required changes and allowed paths:
 Locked decisions and exclusions:
 Read actual source, consumers, tests; commit design note before runtime edits.
-Acceptance: positive, negative, race/recovery, compatibility, full suite, exact CI.
+Acceptance: applicable positive, negative, race/recovery, compatibility, full suite, exact CI; for docs-only use claim/source/link and scope checks, explain N/A runtime-specific checks. CI green is not prose verification.
 Stop on missing authorization, design conflict, failed gate or unverifiable evidence.
 No paid calls, secrets, GUI, later gates, force-push or direct main edits.
 Open scoped draft PR and hand off. No merge absent authorization and exact-review gates; no acceptance without post-merge evidence.
