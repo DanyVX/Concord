@@ -45,8 +45,11 @@ Trusted cooperative Linux processes only. No sandbox, production readiness, real
 
 ## Milestone 2 — current work
 
-[Master tracker #45](https://github.com/DanyVX/Concord/issues/45), [item 2.1 PR #47](https://github.com/DanyVX/Concord/pull/47), [design](docs/MILESTONE_2.md). Item 2.1 candidate generalizes the scheduler's existing worker list and integration roster to 2–8; acceptance is pending exact-head and post-merge verification recorded in the PR and master tracker. Items 2.2–2.6 remain gated. No paid calls, live authentication or GUI work.
+[Master tracker #45](https://github.com/DanyVX/Concord/issues/45), [item 2.1 PR #47](https://github.com/DanyVX/Concord/pull/47), [design](docs/MILESTONE_2.md). Item 2.1 generalizes the scheduler's existing worker list and integration roster to 2–8; acceptance is recorded in [PR #47](https://github.com/DanyVX/Concord/pull/47#issuecomment-7402869997) and [tracker #45](https://github.com/DanyVX/Concord/issues/45#issuecomment-7402875878): engineering merge `2bc0c9c1dedac7eada3cbc00aa454fa8f4ca204e`, [pre-merge CI](https://github.com/DanyVX/Concord/actions/runs/47276922468) and [post-merge CI](https://github.com/DanyVX/Concord/actions/runs/47277153986) recorded 108/108 each on Python 3.11/3.12. Item 2.2 has a [draft design only](https://github.com/DanyVX/Concord/issues/45#issuecomment-7402897164). Items 2.2–2.6 remain gated. No paid calls, live authentication or GUI work.
 
 ## External validation (separate gate)
 
 Sector 12: follow [live trial instructions](docs/LIVE_TRIAL.md) and [issue #11](https://github.com/DanyVX/Concord/issues/11). Record the authorized attempt and evidence against the reviewed current revision. Missing credentials, declined consent, failed execution or missing evidence are not a pass. Do not retry automatically or close #11 without authenticated evidence. Independent HCI/security review (#15), real comparative evaluation (#18), licensing and release remain open. Product UI work requires actual usability findings and a reviewed scope decision.
+
+## Two-AI continuity
+See [collaboration hub](docs/collaboration/README.md). The independent Observer review and next prompt remain pending; no 2.2 runtime work is implied.

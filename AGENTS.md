@@ -23,3 +23,6 @@ Read this file, docs/REVAMP.md, docs/AUDIT.md, docs/DECISIONS.md, DEVELOPMENT_ST
 
 ## Continuity
 Update DEVELOPMENT_STATUS.md with the active sector, last verified SHA/CI, unresolved findings and exact next task. Do not mark work complete from a plan, an agent report or queued CI. The maintainer can resume from repository evidence without needing conversation history.
+
+## Two-AI collaboration
+Read [docs/collaboration/README.md](docs/collaboration/README.md) and its protocol before Executor/Observer work. Existing owner authorization, scoped PR, exact-revision checks and external gates remain controlling. Separate AI reviews do not satisfy independent human validation. Do not assume cross-chat synchronization.

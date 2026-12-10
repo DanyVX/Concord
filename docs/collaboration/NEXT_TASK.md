@@ -1,0 +1,2 @@
+# Next task — awaiting Observer
+Status: PENDING independent review; no implementation authorization. Current engineering gate is 2.2 dynamic assignment; canonical design remains draft in [#45](https://github.com/DanyVX/Concord/issues/45#issuecomment-7402897164). Observer must first verify existing evidence and assess design feasibility, then produce a SHA-bound next execution prompt using HANDOFF_TEMPLATES.md. If blocked, issue remediation/verification only. Executor must not start 2.2 runtime changes based solely on this bootstrap record. Owner retains authority.

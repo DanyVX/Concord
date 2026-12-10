@@ -1,0 +1,2 @@
+# Observer review — awaiting independent review
+Status: PENDING (not PASS). This bootstrap file contains no independent findings or approval. Observer must independently verify the documentation candidate and engineering baseline, full actual diff/source/tests and CI logs as applicable. Use HANDOFF_TEMPLATES.md, identify base/head and timestamp, and post verdict with evidence in the relevant PR or owner-authorized review record. Do not treat this placeholder as acceptance.
