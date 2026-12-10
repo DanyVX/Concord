@@ -2,11 +2,15 @@
 
 ## Current target: Concord 0.1.0a2 engineering preview
 
-The credential-free alpha and all revamp Sectors 00–11 are accepted within engineering scope. [Final acceptance in PR #43](https://github.com/DanyVX/Concord/pull/43#issuecomment-7252557998) records the merged revision and verification. Sector 12 is the active authenticated live-validation gate; it is blocked on owner-authorized credentials and billing consent.
+The credential-free alpha and all revamp Sectors 00–11 are accepted within engineering scope. [Final acceptance in PR #43](https://github.com/DanyVX/Concord/pull/43#issuecomment-7252557998) records the merged revision and verification. Sector 12 is a separate external authenticated live-validation gate, blocked on owner-authorized credentials and billing consent.
+
+## Active authorized work — governance
+
+[Issue #49](https://github.com/DanyVX/Concord/issues/49) and its [OBS-49-01 review](https://github.com/DanyVX/Concord/issues/49#issuecomment-7586512665) define the documentation assignment. Owner authorization is limited to G0 remediation of [draft PR #48](https://github.com/DanyVX/Concord/pull/48); G1 and later governance gates require separate authorization. Consult live issue/PR state and exact-SHA handoff/review comments, not this dated description, for current verdict and candidate. Engine item 2.2 remains pending and paused; external gates remain open and are not the current task.
 
 ## Dependency-aware scheduling (H-001; Checkpoint A accepted)
 
-[PR #46](https://github.com/DanyVX/Concord/pull/46) merged at `a26323ff601b7895b34787887b0a6780d8d1ac7f`; [main CI](https://github.com/DanyVX/Concord/actions/runs/47275639171) passed 99 tests on both Python versions. Checkpoint A closed. [Dependency checkpoints](docs/SUPERVISION.md#wait-only-for-declared-handoffs) prove command completion, not test-passing Git commits. Owner-authorized local-test substitution applies only to this job/environment.
+[PR #46](https://github.com/DanyVX/Concord/pull/46) merged at `a26323ff601b7895b34787887b0a6780d8d1ac7f`; [main CI](https://github.com/DanyVX/Concord/actions/runs/47275639171) passed 99 tests on both Python versions. Checkpoint A closed. [Dependency checkpoints](docs/SUPERVISION.md#wait-only-for-declared-handoffs) prove command completion, not test-passing Git commits. Historical owner-authorized local-test substitution applied only to that job/environment; no standing exception for subsequent tasks.
 
 ## Accepted Sector 11 engineering revision
 `4ca015ad28cdcae13e3d47c57dd83265350304e2` — [core CI](https://github.com/DanyVX/Concord/actions/runs/46238535201), [browser demo](https://github.com/DanyVX/Concord/actions/runs/46238535224), [candidate provider preflight](https://github.com/DanyVX/Concord/actions/runs/46238407894). Final acceptance records 93 regression tests per Python 3.11 and 3.12, no skips, installed wheel and nine scripted outcomes, successful review-only publication and expected rejection. Core matrix, package and both browser jobs succeeded; preflight succeeded and paid job was skipped. No provider calls. This is an evidence anchor, not a permanent dispatch SHA; review actual current main before any live run.
@@ -43,10 +47,13 @@ Original baseline: [71-test CI](https://github.com/DanyVX/Concord/actions/runs/4
 
 Trusted cooperative Linux processes only. No sandbox, production readiness, real-model performance or formal accessibility claim. Author-side implementation and review, not independent Codex execution or independent human review. No registry publication, license grant, automatic push, merge into main or takeover by Concord workers.
 
-## Milestone 2 — current work
+## Milestone 2 — engine tracker (paused during governance)
 
-[Master tracker #45](https://github.com/DanyVX/Concord/issues/45), [item 2.1 PR #47](https://github.com/DanyVX/Concord/pull/47), [design](docs/MILESTONE_2.md). Item 2.1 candidate generalizes the scheduler's existing worker list and integration roster to 2–8; acceptance is pending exact-head and post-merge verification recorded in the PR and master tracker. Items 2.2–2.6 remain gated. No paid calls, live authentication or GUI work.
+[Master tracker #45](https://github.com/DanyVX/Concord/issues/45), [item 2.1 PR #47](https://github.com/DanyVX/Concord/pull/47), [design](docs/MILESTONE_2.md). Item 2.1 generalizes the scheduler's existing worker list and integration roster to 2–8; acceptance is recorded in [PR #47](https://github.com/DanyVX/Concord/pull/47#issuecomment-7402869997) and [tracker #45](https://github.com/DanyVX/Concord/issues/45#issuecomment-7402875878): engineering merge `2bc0c9c1dedac7eada3cbc00aa454fa8f4ca204e`, [pre-merge CI](https://github.com/DanyVX/Concord/actions/runs/47276922468) and [post-merge CI](https://github.com/DanyVX/Concord/actions/runs/47277153986) recorded 108/108 each on Python 3.11/3.12. Item 2.2 has a [draft design only](https://github.com/DanyVX/Concord/issues/45#issuecomment-7402897164). Items 2.2–2.6 remain gated. No paid calls, live authentication or GUI work.
 
 ## External validation (separate gate)
 
 Sector 12: follow [live trial instructions](docs/LIVE_TRIAL.md) and [issue #11](https://github.com/DanyVX/Concord/issues/11). Record the authorized attempt and evidence against the reviewed current revision. Missing credentials, declined consent, failed execution or missing evidence are not a pass. Do not retry automatically or close #11 without authenticated evidence. Independent HCI/security review (#15), real comparative evaluation (#18), licensing and release remain open. Product UI work requires actual usability findings and a reviewed scope decision.
+
+## Two-AI continuity
+See [collaboration hub](docs/collaboration/README.md). Use its live lookup to locate the separate Observer's current exact-revision review and next authorized prompt. This document does not issue a verdict or authorize 2.2.
