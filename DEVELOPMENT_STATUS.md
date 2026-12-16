@@ -6,7 +6,7 @@ The credential-free alpha and all revamp Sectors 00–11 are accepted within eng
 
 ## Active authorized work — governance
 
-[Issue #49](https://github.com/DanyVX/Concord/issues/49) and its [OBS-49-01 review](https://github.com/DanyVX/Concord/issues/49#issuecomment-7586512665) define the documentation assignment. Owner authorization is limited to G0 remediation of [draft PR #48](https://github.com/DanyVX/Concord/pull/48); G1 and later governance gates require separate authorization. Consult live issue/PR state and exact-SHA handoff/review comments, not this dated description, for current verdict and candidate. Engine item 2.2 remains pending and paused; external gates remain open and are not the current task.
+[Governance #49](https://github.com/DanyVX/Concord/issues/49) is the active tracker. [G0 was retrospectively accepted](https://github.com/DanyVX/Concord/issues/49#issuecomment-7765211329) for merged [PR #48](https://github.com/DanyVX/Concord/pull/48) at main `b1c6171004393f7c7816cfed8bf6b49ff98c8445`, following the [separate Observer verdict](https://github.com/DanyVX/Concord/pull/48#issuecomment-7765197214). The acceptance record preserves the December 10 merge deviation. The authorized G1 documentation and skills work is now active. Check the governing issue and exact-revision PR evidence for current scope. Engine 2.2 and the external gates keep their own acceptance criteria. Start with the [documentation index](docs/INDEX.md).
 
 ## Dependency-aware scheduling (H-001; Checkpoint A accepted)
 
