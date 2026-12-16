@@ -3,7 +3,7 @@ Version 1.2 | 2026-12-10
 
 This directory is the shared handoff system for the Executor and Observer ChatGPT conversations. Danial is the project owner. GitHub, not chat memory, is the authoritative record. Read [AGENTS.md](../../AGENTS.md), [development status](../../DEVELOPMENT_STATUS.md) and [tracker #45](https://github.com/DanyVX/Concord/issues/45) at the current exact revision first.
 
-Start with the [live lookup and precedence](COLLABORATION_PROTOCOL.md#live-lookup-and-precedence), [governance #49](https://github.com/DanyVX/Concord/issues/49) and [draft PR #48](https://github.com/DanyVX/Concord/pull/48) for the current authorization, exact refs and latest valid review. Engine #45 is a separate tracker; 2.2 is paused during governance. If the hub is not on main, read it at the exact open candidate revision.
+Start with the [live lookup and precedence](COLLABORATION_PROTOCOL.md#live-lookup-and-precedence), [governance #49](https://github.com/DanyVX/Concord/issues/49) and the [G0 reconciliation](https://github.com/DanyVX/Concord/issues/49#issuecomment-7765211329) for current authority and the retained [PR #48](https://github.com/DanyVX/Concord/pull/48). The [documentation index](../INDEX.md) locates canonical guides. [Engine #45](https://github.com/DanyVX/Concord/issues/45) controls engine scope. If this hub appears only on an open candidate, read it at that candidate’s exact revision.
 
 Read in order:
 1. [Project context](PROJECT_CONTEXT.md)
