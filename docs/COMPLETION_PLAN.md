@@ -1,6 +1,6 @@
 # Concord Completion Plan v2
 
-**Proposal for S0 review.** Authority and live status remain in the [governance tracker](https://github.com/DanyVX/Concord/issues/49), [G0 owner decision](https://github.com/DanyVX/Concord/issues/49#issuecomment-7587616049), [engine tracker](https://github.com/DanyVX/Concord/issues/45) and [repository instructions](../AGENTS.md). This proposal describes future work within those gates.
+**Proposal for S0 review.** Live scope and authority come from [#49](https://github.com/DanyVX/Concord/issues/49), [#45](https://github.com/DanyVX/Concord/issues/45) and the [repository instructions](../AGENTS.md). G0 was [formally accepted](https://github.com/DanyVX/Concord/issues/49#issuecomment-7765211329) after the baseline snapshot below. The proposed tiers, reviewer preferences and process changes take effect only after explicit adoption. Any executable CI changes require their own approved scope.
 
 ## 1. Verdict on v1, and what changed
 
@@ -56,9 +56,9 @@ New in v2
 - Tiers. T0 docs and process only. T1 runtime changes without concurrency, process control, persistence or shared-ref git mutation. T2 concurrency, process control, persistence, git-ref mutation, scheduler, claim or fence logic, security boundaries, CI and workflows. T3 irreversible or external effects: spend, credentials, repository settings, publication, human subjects. A gate’s tier is that of its highest item.
 - Qualified reviewer. At every level: authored or edited no commit in the diff; works from a fresh checkout of the exact SHAs; forms findings before seeing the author’s summary; identity recorded (human, or tool plus model plus version); cannot push to the branch; verdict stored outside the reviewed tree.
   - R1: fresh session, same vendor as the author. Catches mechanical errors; shares the author’s blind spots.
-  - R2: different vendor or model family, adversarial brief, counterexamples supplied as patches or tests. Default for T0–T2.
+  - R2. A different vendor or model family reviews the work with a brief designed to elicit counterexamples. Proposed for future gates.
   - R3: independent human with relevant competence (systems, security, accessibility). Recommended for final T2 diffs; required for #15.
-  - Proposed future review levels are at least R1 for T0 and R2 for T1 and T2. Seek R3 for final T2 changes where available. T3 requires specific owner authorization and R3 where humans or security are involved. G0 follows its existing author-separated assignment without a new model-family requirement.
+  - Proposed future review levels are at least R1 for T0 and R2 for T1 and T2. Seek R3 for final T2 changes where available. T3 requires specific owner authorization and independent competent review where humans or security are involved. Review levels in this proposal do not change the accepted G0 decision or the active gate’s criteria.
 - Verified quiescence. Positive evidence that nothing from an attempt can still write: no live members in its process group, session or cgroup after TERM, grace, KILL and a second observation after a settle interval; no open writers in its worktree where the platform can tell; lease revoked and fence epoch advanced. Where the platform cannot establish this (daemonized or escaped children; no cgroups or job objects), quiescence is uncertain and the safe branch is taken: no reassignment. The fence protects the authority from stale writes; quiescence protects the preserved work and resources. Both are required.
 - Accepted. An owner decision recorded in the decision log (date, gate, SHAs, verdict references, deviations). Merged is not accepted.
 
@@ -67,24 +67,24 @@ New in v2
 | Lane | Purpose | Gates | Runs |
 | --- | --- | --- | --- |
 | H Owner and long-lead | Decisions and lead times | H1–H6 | Now; never blocked by code gates |
-| G Governance and docs | Trust baseline; documentation | S0, G0, G1a–e | S0 draft now. G0 review can proceed in parallel. |
+| G Governance and docs | Maintain the trust baseline and documentation | S0, historical G0, G1a–e | S0 is proposed. G1 can proceed under its existing documentation scope. |
 | P Pilot and evaluation design | Evidence for what to build | P0, P1, plus #18 protocol drafting | P0 drafting now. P1 after H4 and explicit trial authorization. |
 | E Engine | Milestones | M2.2–2.6, S8 | Prepare research early. Implementation starts after the applicable documentation gates, D1, and scoped engine approval. |
 | V Validation and release | Live, human, evaluation, release | #11, #15, #18, S12, S13 | After S8; preparation earlier |
 
-Prepare independent tasks in parallel. Seek a non-author reviewer for G0 immediately under #49. The S0 draft and reviewer dry run can proceed independently of the G0 retrospective review.
+Prepare independent tasks in parallel. Use the [G0 reconciliation](https://github.com/DanyVX/Concord/issues/49#issuecomment-7765211329) as historical evidence and the live tracker to select the next gate.
 Mapping to v1: S0 = Stage 0, G0 = 1, G1 = 2, M2.2–2.6 = 3–7, S8 = 8, #11 = 9, #15 = 10, #18 = 11, S12 = 12, S13 = 13.
 
 ## 7. Gates
 
 ### S0: Freeze the baseline (T0)
 
-Record the exact baseline, rules and open decisions. Put this plan on one scoped docs-only draft PR linked to #49. Keep volatile status in the trackers and verdicts outside the reviewed tree. Verify the exact diff, links and evidence claims. S0 exits after review and acceptance of the plan. The draft can serve as an H2 dry run without delaying G0. Any C8 changes to CI require their own authorized scope.
+Record the exact baseline, rules and open decisions. Put this plan on one scoped docs-only draft PR linked to #49. Keep volatile status in the trackers and verdicts outside the reviewed tree. Verify the exact diff, links and evidence claims. S0 exits after a separate review and acceptance of the plan. Its review can help establish the future reviewer roster. C8 CI changes require separate authorized scope.
 
 ### H1–H6: Owner and long-lead (the owner acts)
 
 - H1, A-001. Configure protection or rulesets so the required CI matrix gates merges; where a second account or collaborator exists, require review with approval of the most recent push by someone other than the pusher. Verify current GitHub options live; record a settings snapshot.
-- H2, reviewer roster. Identify an available non-author reviewer for G0 now. For future gates, record the preferred R2 tool, account, brief and fresh-checkout procedure, plus a qualified human reviewer where available. Use a small docs PR as a dry run when practical.
+- H2, reviewer roster. For future gates, identify a qualified non-author reviewer for each assigned scope. Record any proposed R2 tool, account, brief and fresh-checkout procedure, plus a qualified human reviewer where applicable. Use a scoped docs PR as a dry run when practical.
 - H3, license intent. A provisional decision among all-rights-reserved, source-available and open source; check dependency and asset licenses; set a contribution policy if PRs will be accepted. Add a LICENSE only when decided. (Not legal advice.)
 - H4, budgets and credentials. Per-gate spend caps; provider-side hard limits where offered; separate keys or projects for pilot and gate trials; a protected environment; billing path and regional availability confirmed; provider terms on automated, headless and multi-session use checked and recorded; a rotation plan.
 - H5, human-study prep. Recruitment plan, consent text, data handling, compensation, whether institutional ethics review applies (affiliation or publication), recording policy; recruit security and accessibility reviewers.
@@ -92,15 +92,15 @@ Record the exact baseline, rules and open decisions. Put this plan on one scoped
 
 Exit: each item has a dated decision-log entry, or an explicit “deferred” note naming the gate, owner and date.
 
-### G0: Retrospective governance reconciliation (T0)
+### G0 retrospective reconciliation (historical)
 
-Follow the existing owner assignment in #49. The review pack provides the exact SHAs and tree, allowlist, R-01–R-05 mapping, links and EOF, non-Markdown identity, CI checkout evidence and the recorded procedural deviation. Seek a qualified non-author reviewer. Prefer R2 if available. Seven days after a reviewer path is identified is a proposed sourcing window.
+The non-author review and [formal reconciliation](https://github.com/DanyVX/Concord/issues/49#issuecomment-7765211329) are recorded against the exact retained PR #48 revisions. They cover the allowlist, claim and link checks, raw CI checkouts and the original merge deviation. The historical exact-revision CI substitution applied to G0 only.
 
-Proposed fallback O-3. If the window expires, record the blocker. Owner-only acceptance would require an explicit change to #49’s criteria and clear disclosure that no independent verdict was obtained. The current assignment still requires a satisfactory author-separated retrospective verdict. The CI substitution remains limited to G0.
+The earlier sourcing window and owner-only fallback proposal were never used for G0. A future acceptance exception requires its own explicit owner decision and evidence label.
 
 ### G1a–G1e: Documentation and skills (T0, sliced)
 
-After formal G0 acceptance, G1a audits A–R coverage against the implementation. G1b makes canonical docs discoverable, resolves contradictions and labels historical snapshots by date, SHA and successor. G1c maps requirements, code, tests and evidence. G1d records risk, debt and known gaps. G1e builds the engineering skills library. Prefer generated CLI, schema and error references when they reduce drift. CI changes require separate scope. Verify each slice and record owner acceptance for the full gate.
+In G1, audit A–R coverage against the implementation, make canonical docs easy to find, resolve contradictions and label historical snapshots by date, SHA and successor. Map requirements, code, tests and evidence. Maintain risks, debt, known gaps and the repository skills library. Prefer generated CLI, schema and error references when they reduce drift. CI changes require separate scope. Verify each slice and record the owner’s acceptance for the full gate.
 
 ### P0 / P1: Exploratory pilot (T0 design, T3 run)
 
@@ -188,9 +188,9 @@ Scripted fixtures never substitute for live evidence.
 
 ## 11. Owner decisions needed now
 
-- O-1 Timebox values: reviewer sourcing, G0 review, each T2 milestone, the pilot.
+- O-1 Set the timeboxes for future reviews, milestones and the pilot.
 - O-2 Who or what is the R2 pipeline; any R3 human.
-- O-3 Decide whether to propose an explicit amendment to the T0 acceptance criteria.
+- O-3 If a future gate needs an exception, decide its scope and evidence requirements separately.
 - O-4 Spend caps and billing path for the pilot and gate trials.
 - O-5 Supported platforms (H6).
 - O-6 License intent (provisional is fine).
