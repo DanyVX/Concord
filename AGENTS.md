@@ -26,3 +26,7 @@ Update DEVELOPMENT_STATUS.md with the active sector, last verified SHA/CI, unres
 
 ## Two-AI collaboration
 Read [docs/collaboration/README.md](docs/collaboration/README.md) and its protocol before Executor/Observer work. Existing owner authorization, scoped PR, exact-revision checks and external gates remain controlling. Separate AI reviews do not satisfy independent human validation. Do not assume cross-chat synchronization. For active scope, follow the live lookup and precedence in the collaboration protocol. [Governance #49](https://github.com/DanyVX/Concord/issues/49) controls the documentation assignment; engine tracker #45 does not authorize work during that assignment.
+
+## Engineering procedures
+
+Use the [project skills registry](SKILLS.md) for reusable audit, review, verification, documentation, research, HCI and handoff procedures. Apply the active issue scope and read the relevant procedure at the exact repository revision.
