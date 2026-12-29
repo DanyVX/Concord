@@ -46,7 +46,7 @@ After all workers finish, status checks the observed submissions against Git, th
 
 ## Lifecycle and interfaces
 
-A reviewed plan contains 2–8 workers with mutually disjoint writable scopes and bounded command steps; legacy synchronized mode requires equal step counts. An opt-in handoff list can gate individual steps on committed peer checkpoints, even with unequal counts. Runtime states include pending, running, checkpoint, waiting_for_peer, paused, scope_checked, failed, stopped, timed_out and recovery_required. Run intent is separate from observed state; pause is cooperative at command exit, stop interrupts writes. A completed dependency checkpoint confirms successful command completion, not a test-passing Git commit. A scope-checked submission is not integrated or accepted. Integration checks every worker against the reviewed roster, runtime and board; legacy two-worker descriptors without a roster remain readable. Integration records awaiting_approval; publication creates a local review branch for the exact checked SHA. Main is not automatically changed.
+A reviewed plan contains 2–8 workers with mutually disjoint writable scopes and bounded command steps; legacy synchronized mode requires equal step counts. An opt-in handoff list can gate individual steps on committed peer checkpoints, even with unequal counts. An optional [named report](SUPERVISION.md#require-a-named-report) binds a required handoff to the exact producer, step and request ID. The supervisor retains only declared reports from successful board commits and attaches them to the required frozen inbox. Runtime states include pending, running, checkpoint, waiting_for_peer, paused, scope_checked, failed, stopped, timed_out and recovery_required. Run intent is separate from observed state; pause is cooperative at command exit, stop interrupts writes. A completed dependency checkpoint confirms successful command completion, not a test-passing Git commit. A scope-checked submission is not integrated or accepted. Integration checks every worker against the reviewed roster, runtime and board; legacy two-worker descriptors without a roster remain readable. Integration records awaiting_approval; publication creates a local review branch for the exact checked SHA. Main is not automatically changed.
 
 The worker MCP exposes only get_checkpoint and publish_report; CLI fallback has equivalent read/report functions. No ownership, approval, execution or admin tool is exposed. Provider adapters use explicit opt-in and credential preflight; authenticated compatibility is unverified (#11). Checkpoints do not inject unsolicited mid-command context; bounded frozen inbox paging is described in AGENT_MCP.md.
 
@@ -55,7 +55,7 @@ The worker MCP exposes only get_checkpoint and publish_report; CLI fallback has 
 | Requirement | Current implementation and tests | Limit |
 |---|---|---|
 | FR-01 | workspaces.py; test_workspaces | Git separation, not sandbox |
-| FR-02 | planning.py, supervisor.py; test_planning, test_supervisor | Manual split, optional lockstep or explicit acyclic peer checkpoints; no general task graph |
+| FR-02 | planning.py, supervisor.py; test_planning, test_supervisor | Manual split, lockstep or acyclic peer checkpoints with optional named reports |
 | FR-03 | board.py; test_board | Advisory scope ownership |
 | FR-04 | checkpoint.py, board.py, mcp_server.py; test_agent_mcp | Bounded frozen pages; no live push |
 | FR-05 | contracts.py; test_integration | New plan for revisions; hashes not semantics |

@@ -39,7 +39,29 @@ These are one-based manifest step numbers. Keep every referenced worker in the p
 
 The destination waits for **all** named source checkpoints to complete and commit to the board. No unrelated step waits for those checkpoints. `concord status` names the incomplete prerequisite(s); an unmet prerequisite whose worker has terminated fails the waiting worker with `HANDOFF_FAILED` without launching the dependent command. Earlier completed work is preserved. A later failure does not undo a previously completed checkpoint, and final integration still requires every worker's scope-checked submission.
 
-Reports from a completed source checkpoint are available through the existing frozen inbox and cursor (or may already have been read by an earlier step). A checkpoint does not require a specific report, guarantee the worker read it, share its uncommitted files, or prove correctness (in particular, command completion is not a test-passing Git commit). Peer text remains unverified. For payload-dependent commands, explicitly read the inbox and fail if the required handoff data is absent. There is no live context injection or automatic dependency inference.
+### Require a named report
+
+If a step needs content, include `report_id` on its handoff edge. This example makes the frontend's second step depend on a report called `api-format` from the backend's first step.
+
+```json
+{
+  "from": {"worker": "backend", "step": 1},
+  "to": {"worker": "frontend", "step": 2},
+  "report_id": "api-format"
+}
+```
+
+The source publishes during its assigned command.
+
+```sh
+concord-checkpoint report handoff 'Wire format v3 uses a JSON object' --request-id api-format
+```
+
+The report ID uses 1–64 ASCII letters, digits, hyphens or underscores. Each pair of endpoints can have one edge. After the producer command succeeds and the board commits its reports, the destination receives the named message in `required_handoffs` on every frozen page via CLI or MCP. This remains available if an earlier step already read the ordinary event. The cursor never rewinds. A consumer with several source edges receives them in worker and step order. The field is omitted if there are no required reports.
+
+A failed prerequisite blocks the consumer with `HANDOFF_FAILED`. A completed prerequisite without the exact handoff type, worker, step and request ID fails the consumer with `HANDOFF_REPORT_MISSING`. Neither case starts that consumer step. Status identifies the missing input without printing the message. Revise the producing command or dependency and review a fresh plan. Edges without `report_id` continue to require checkpoint completion alone.
+
+The recipient must still inspect the data and decide whether it is usable. A handoff is an `unverified_agent_report`. It grants no permissions, shares no uncommitted files and supplies no test-passing commit guarantee. The producer can fail a later step. Integration still requires every submission.
 
 ## Concurrent operations and deadlines
 

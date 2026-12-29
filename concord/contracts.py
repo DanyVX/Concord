@@ -142,8 +142,17 @@ def load_run(root, state):
             plain.append({k: v for k, v in pin.items() if k != "sha256"})
         specs.append(plain)
     validate_specs(*specs, [scope for row in rows for scope in row["scopes"]])
-    if "handoffs" in data:
+    if "handoffs" in data or any("handoff_failure" in row for row in rows):
         from .planning import compile_handoffs
-        compile_handoffs({"workers": [{"id": row["id"], "steps": range(row["total"])} for row in rows],
-                          "handoffs": data["handoffs"]})
+        edges = compile_handoffs({
+            "workers": [{"id": row["id"], "steps": range(row["total"])} for row in rows],
+            "handoffs": data.get("handoffs", []),
+        })
+        completed = {row["id"]: row["step"] for row in rows}
+        for row in rows:
+            if missing := row.get("handoff_failure"):
+                source = (missing["worker"], missing["step"], missing["report_id"])
+                target = (row["id"], row["step"] + 1)
+                if source not in edges.get(target, ()) or completed[source[0]] < source[1]:
+                    raise bad
     return data

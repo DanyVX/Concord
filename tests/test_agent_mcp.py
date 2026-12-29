@@ -13,6 +13,7 @@ from mcp import Client, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from concord import Board, BoardError
 from concord.checkpoint import Checkpoint
+from concord.demo import prepare_demo
 from concord.providers import preflight, provider_argv, provider_environment
 from concord.supervisor import supervise, validate_plan
 from examples.live_provider_trial import assess, plan_for, verify_committed_results
@@ -258,6 +259,37 @@ class ExchangeTests(unittest.TestCase):
             self.assertEqual(len(checkpoints), 4)
             self.assertTrue(all(p["read_calls"] == 1 for p in checkpoints))
             self.assertEqual(git(repo, "rev-parse", "main"), base)
+
+    def test_named_handoff_from_checkpoint_cli_reaches_real_stdio_consumer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            demo = prepare_demo(Path(tmp) / "named")
+            plan = json.loads(Path(demo["manifest"]).read_text())
+            plan["workers"][0]["steps"].insert(0, {
+                "argv": [sys.executable, "-I", "-m", "concord.checkpoint", "report",
+                         "handoff", "wire-v3", "--request-id", "wire"], "timeout": 15})
+            consumer = """
+import asyncio, json, os, sys
+from mcp import Client, StdioServerParameters
+from mcp.client.stdio import stdio_client
+async def receive():
+    params = StdioServerParameters(command=sys.executable, args=[
+        '-I', '-m', 'concord.mcp_server', '--checkpoint', os.environ['CONCORD_CHECKPOINT']])
+    async with Client(stdio_client(params)) as client:
+        reply = await client.call_tool('get_checkpoint', {})
+        assert not reply.is_error
+        assert json.loads(reply.content[0].text)['required_handoffs'] == [
+            {'worker': 'backend', 'step': 1, 'report_id': 'wire',
+             'message': 'wire-v3', 'trust': 'unverified_agent_report'}]
+asyncio.run(receive())
+"""
+            plan["workers"][1]["steps"].insert(0, {
+                "argv": [sys.executable, "-I", "-c", consumer], "timeout": 30})
+            plan["handoffs"] = [{"from": {"worker": "backend", "step": 1},
+                                 "to": {"worker": "frontend", "step": 1}, "report_id": "wire"}]
+            result = supervise(plan, demo["run_dir"])
+            self.assertTrue(all(w["state"] == "scope_checked" for w in result["workers"]), result)
+            self.assertNotIn("wire-v3", json.dumps(result))
+            self.assertEqual(git(demo["source"], "rev-parse", "main"), demo["base"])
 
     def test_two_supervised_mcp_clients_exchange_at_checkpoint(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -7,7 +7,8 @@
 - Last verified main `b1c6171004393f7c7816cfed8bf6b49ff98c8445` passed [core CI](https://github.com/DanyVX/Concord/actions/runs/48551720089) and local clean runs of 108 tests per Python 3.11 and 3.12 with zero skips.
 - [R1 #54](https://github.com/DanyVX/Concord/pull/54) at `e25f7184114d169f70301f86126b87e1e4df59f3` reconciles evidence. [Core CI](https://github.com/DanyVX/Concord/actions/runs/52488307016) and local checks passed 122 tests per Python version.
 - [R2 #55](https://github.com/DanyVX/Concord/pull/55) at `7182df84c5124ee2da41d103315cf75568d6cbe0` requires explicit approval. [Core CI](https://github.com/DanyVX/Concord/actions/runs/52489004390) and local checks passed 131 tests per version. Both branches passed the installed compatible and incompatible demos.
-- R3 coordinates linked worktrees and process lifecycles. Its 60 focused tests passed locally. Verify the exact revision and check its PR before considering acceptance. Next in the [audit](docs/AUDIT.md) is binding handoffs to named reports.
+- [R3 #56](https://github.com/DanyVX/Concord/pull/56) at `3d0fbce72130f9a9b97d0b42d8351cc6357c58ff` coordinates linked worktrees and process lifecycles. Both clean local suites passed 143 tests plus installed-wheel scenarios. Check GitHub verification in the PR before acceptance.
+- R4 recovers the [earlier handoff proposal](https://github.com/DanyVX/Concord/commit/6c83e71bbfb1a50f1ba580c6b31a96fa01cc3d0f) for the current 2–8 worker scheduler. The focused multi-worker, planning and supervisor tests and a CLI-to-MCP exchange passed locally. Verify the exact revision next. The [audit](docs/AUDIT.md) tracks ordinary-run metrics separately.
 - Authenticated providers #11, human validation #15, real comparisons and distribution #18, and owner-managed branch controls remain open.
 
 ## Current target: Concord 0.1.0a2 engineering preview

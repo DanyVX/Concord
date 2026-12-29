@@ -196,6 +196,53 @@ class SupervisorTests(unittest.TestCase):
         self.assertNotIn("not published", activity)
         self.assert_main()
 
+    def test_required_handoff_is_bound_to_destination_even_after_general_read(self):
+        producer = self.step(self.checkpoint_code() +
+                             "cp.report('handoff','wire-v3','api-format'); " + self.commit("backend")["argv"][2])
+        read_first = self.step(self.checkpoint_code() +
+                               "assert any(e['kind']=='handoff' for e in cp.read()['events'])")
+        read_bound = self.step(
+            self.checkpoint_code() +
+            "page=cp.read(); assert all(e['kind']!='handoff' for e in page['events']); "
+            "assert page['required_handoffs']==[{'worker':'alpha','step':1,'report_id':'api-format',"
+            "'message':'wire-v3','trust':'unverified_agent_report'}]; " + self.commit("frontend")["argv"][2]
+        )
+        plan = self.plan([producer], [read_first, read_bound])
+        producer_ref = {"worker": "alpha", "step": 1}
+        plan["handoffs"] = [
+            {"from": producer_ref, "to": {"worker": "beta", "step": 1}},
+            {"from": producer_ref, "to": {"worker": "beta", "step": 2}, "report_id": "api-format"},
+        ]
+        self.manifest.write_text(json.dumps(plan))
+        preview = json.loads(self.cli("plan", self.manifest, "--json").stdout)
+        self.assertEqual(preview["plan"]["handoffs"], plan["handoffs"])
+        result = self.finish(self.start())
+        self.assertTrue(all(w["state"] == "scope_checked" for w in result["workers"]))
+        self.assertNotIn("wire-v3", json.dumps(result))
+        self.assert_main()
+
+    def test_clean_exit_wrong_kind_and_other_checkpoint_do_not_satisfy_report(self):
+        early = self.step(self.checkpoint_code() + "cp.report('handoff','old-version','api-format')")
+        wrong_kind = self.step(self.checkpoint_code() + "cp.report('decision_proposal','proposal','api-format'); "
+                               + self.commit("backend")["argv"][2])
+        marker = self.root / "consumer-ran"
+        destination = self.step(f"from pathlib import Path; Path({str(marker)!r}).touch()")
+        plan = self.plan([early, wrong_kind], [destination])
+        plan["handoffs"] = [
+            {"from": {"worker": "alpha", "step": 2}, "to": {"worker": "beta", "step": 1}, "report_id": "api-format"},
+        ]
+        self.manifest.write_text(json.dumps(plan))
+        result = self.finish(self.start(), 1)
+        self.assertEqual(result["workers"][0]["state"], "scope_checked")
+        self.assertEqual(result["workers"][1]["code"], "HANDOFF_REPORT_MISSING")
+        self.assertEqual(result["workers"][1]["handoff_failure"],
+                         {"worker": "alpha", "step": 2, "report_id": "api-format"})
+        output = self.cli("status", self.run_dir).stdout
+        self.assertIn("Missing handoff: alpha checkpoint 2, report api-format", output)
+        self.assertNotIn("old-version", output)
+        self.assertFalse(marker.exists())
+        self.assert_main()
+
     def test_stop_preserves_uncommitted_work_and_reservations(self):
         self.plan([self.step("from pathlib import Path; import time; Path('backend/keep.txt').write_text('keep'); time.sleep(30)", 60)],
                   [self.step("import time; time.sleep(30)", 60)])

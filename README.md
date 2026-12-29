@@ -34,7 +34,7 @@ This runs nine scripted A/B/C smoke trials using real Git repositories and pinne
 ## Architecture
 
 - Reviewed plans with 2–8 cooperative workers, separate Git worktrees and transactional scope reservations.
-- Ordered, checkpoint-bound reports and explicit unverified-agent trust labels.
+- Ordered reports with unverified-agent trust labels and optional [named handoff requirements](docs/SUPERVISION.md#require-a-named-report).
 - Supervised worker processes with pause, resume, emergency stop and recovery inspection.
 - Immutable contract/check pins and exact-commit approval before creating a review branch.
 - Plain-text and JSON CLI, observed status and read-only activity.

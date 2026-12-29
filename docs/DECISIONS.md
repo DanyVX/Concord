@@ -60,3 +60,7 @@ Require full, unique CLI options and unique JSON keys. One shared parser handles
 ### D-022 — Lock shared Git administration and order worker launch
 
 Use the existing Linux and SQLite facilities. A nonblocking lock on the Git common directory coordinates all linked sources without a stale lease file. Serialize actual dispatch with accepted controls. A stop vetoes downstream integration. Command completion has to be observed within its deadline. Filtering processes by group before opening status files reduces unnecessary reads. Uncertain membership blocks success, and abrupt supervisor loss still requires manual quiescence checks. See [R3](AUDIT.md#recovery-issue-r3--repository-administration-and-command-boundaries).
+
+### D-023 — Reuse the named report proposal
+
+Adapt [6c83e71](https://github.com/DanyVX/Concord/commit/6c83e71bbfb1a50f1ba580c6b31a96fa01cc3d0f) to the current scheduler. A handoff may require a specific buffered report after the producer checkpoint commits. The consumer receives it even after an earlier ordinary read, with the same trust label as the original event. Retain only named bindings in memory. Successful command completion alone remains sufficient for unnamed edges. This gives content-dependent steps an explicit prerequisite without giving messages control authority. See [R4](AUDIT.md#recovery-issue-r4--content-dependent-handoffs).
