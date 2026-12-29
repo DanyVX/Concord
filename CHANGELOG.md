@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased · 0.1.0a3.dev0
+
+- R7a refuses review when board history is incomplete or a required handoff disagrees with the sealed input. Detect unsaved control, launch, board and outbox writes. Preserve emergency stop if only the request log fails.
+
+- R6b adds `demo --handoff` and verifies four installed scenarios, including recovery after a failed worker. Update the optional MCP SDK and matching types to 2.4.1, return actionable tool errors and pin GitHub actions to Node 24 versions.
+
+- R6a batches Git audits, bounds protected file reads and retrieves each frozen inbox page by sequence. Older checkpoint snapshots remain readable.
+
+- R5 adds `concord metrics RUN_DIR [--json]` for observed duration, launches, control requests and verified outcomes. The opt-in trial requires confirmed process overlap and consistent checkpoint records.
+
+- R4 lets a dependent step require a named handoff from a specific worker and checkpoint. Both CLI and MCP expose the bound input without rewinding the regular inbox.
+
+- R3 serializes active Concord operations across linked Git worktrees, orders controls against dispatch and rejects late exits. Keep new run directories outside all registered checkouts.
+
+- R2 rejects duplicate manifest keys and partial or repeated CLI options. Provider runs require the reviewed plan fingerprint. Argument and Git errors omit raw input and stderr. Activity reads payloads only on explicit request.
+
+- R1 checks run identity, worker scopes, Git history, board evidence and every recorded check before recommending or creating a review branch. Preserve damaged evidence, report a recovery action and reject hidden index flags in worker worktrees.
+
 ## 0.1.0a2 — engineering preview (2026-11-29)
 
 ### Sector 11

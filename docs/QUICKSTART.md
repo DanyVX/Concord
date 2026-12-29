@@ -1,41 +1,99 @@
-# Concord CLI walkthrough
+# Run Concord locally
 
-## Browser-only demonstration
+Use Linux, Git and Python 3.11 or 3.12 with virtual environment support. This walkthrough uses local Python workers in a disposable Git repository. It needs no model account or API key. Run the commands in the same Bash session. Only approve commands and check scripts you trust. Workers share your OS account.
 
-Open [Try Concord — scripted demo](https://github.com/DanyVX/Concord/actions/workflows/try-concord.yml). Inspect a completed run's summary and JSON artifacts, or use **Run workflow** on `main` if you have write access. Both compatible and incompatible fixtures execute; expected rejection is a passing demonstration, not accepted code. No user repository, arbitrary command or provider credential is accepted. Scripted approvals are fixture-only. The runner is disposable and artifacts expire after 14 days. For a real project, use the CLI and review each approval yourself.
+## Install the preview
 
-## Local walkthrough
+From the root of this checkout or an extracted source archive, create a fresh virtual environment. Substitute `python3.11` if needed.
 
-Supported on Linux with Git and tested on Python 3.11 and 3.12. Use a virtual environment. Concord coordinates trusted cooperative workers; it is not a sandbox.
-
-```sh
+```bash
+work=$(mktemp -d)
+python3.12 -m venv "$work/venv"
+source "$work/venv/bin/activate"
 python -m pip install .
-concord demo --root /tmp/concord-demo-new
-concord plan /tmp/concord-demo-new/plan.json
+python -m pip check
+concord --version
 ```
 
-The demo only creates a disposable repository and manifest. No worker or provider runs until separately approved. Review the plan, including the committed base, scopes, commands, timeout totals, contract/check pins and fingerprint. Copy the displayed fingerprint:
+The version should read `Concord 0.1.0a3.dev0`. For an offline core install, replace `python -m pip install .` with `python -m pip install --no-index /path/to/concord_coordination-0.1.0a3.dev0-py3-none-any.whl`. The optional SDK has [separate setup instructions](AGENT_MCP.md#offline-verification). To leave the environment, run `deactivate`.
 
-```sh
-concord run /tmp/concord-demo-new/plan.json --run-dir /tmp/concord-demo-new/run --expect-plan FINGERPRINT --approve
-concord status /tmp/concord-demo-new/run
-concord activity /tmp/concord-demo-new/run
-concord integrate /tmp/concord-demo-new/run --approve-checks
+## Prepare and review a handoff
+
+```bash
+demo="$work/handoff"
+run="$demo/run"
+concord demo --root "$demo" --handoff
+concord plan "$demo/plan.json"
 ```
 
-Read the exact tested commit from the integration result, inspect the candidate in the integration worktree, then approve if appropriate:
+Review the base commit, worker commands, scopes, dependencies, pinned files and timeouts. The backend will report the format under request ID `api-format`. The frontend waits for that exact handoff, checks the reported value against its allowlist and writes its file. The docs worker can proceed independently. The plan's timeout total adds the limits for every command. Concurrent execution can finish earlier.
 
-```sh
-concord publish /tmp/concord-demo-new/run --commit TESTED_SHA --approve
-concord status /tmp/concord-demo-new/run
+The demo has only prepared a repository and a manifest so far. Copy the full fingerprint from the reviewed plan. If you approve, paste it at the prompt.
+
+```bash
+read -r -p "Reviewed plan fingerprint: " fingerprint
+concord run "$demo/plan.json" --run-dir "$run" --expect-plan "$fingerprint" --approve
+concord status "$run"
+concord activity "$run"
+concord metrics "$run"
 ```
 
-Publication only creates a local review branch; it never pushes, updates main or claims acceptance. To exercise rejection, prepare a different demo directory using --incompatible, then review and run its manifest; integration must fail. No provider credentials are required.
+All three workers should show `scope_checked`. Activity should contain a backend `handoff`. Metrics should show three worker processes and zero provider processes. The activity cursor orders events. Use `--details` only in a private setting because messages can contain sensitive content. Peer messages have no approval authority.
 
-In another terminal during a long run, use status, activity, pause, resume, stop or recover with the run directory. Pause means a request to stop dispatching after current commands exit. Stop is emergency termination and can interrupt writes; it closes the run. After supervisor loss, recovery is inspection only; manually confirm that processes have stopped before touching preserved work. Never kill a recorded PID merely because it appears in state.
+## Test the combined result
 
-Use --json for automation and --details with activity only when necessary. Peer reports are unverified and may contain sensitive data. The plan is trusted input: do not put credentials in commands or prompts. The optional --expect-plan fingerprint is recommended for every human-approved run; legacy manifests still work with --approve alone. Source worktree dirty files are not included in the pinned committed base. The preview timeout total is a sum of command limits, not an elapsed-time prediction or cost cap.
+Review the check script. If you approve running it, create a detached integration worktree and inspect the tested commit.
 
-The activity cursor and revision are ordered event IDs, not a percent complete. Status distinguishes recorded tests from acceptance, and publication revalidates scope, pin and commit evidence. Last-state-change timestamps are not heartbeats. A graphical interface, user study and formal accessibility validation are not part of this engineering preview.
+```bash
+cat "$demo/source/acceptance.py"
+```
 
-After a failed run, status includes a reason and next action for each failed worker. Failed integration records the stage, check path and stable error code in integration-failure.json when storage permits. No raw process output is retained. Review the preserved candidate and check source; do not infer a passed test or automatically clean/retry. A failure record is create-only.
+```bash
+concord integrate "$run" --approve-checks
+git -C "$run/integration" diff main HEAD
+git -C "$run/integration" rev-parse HEAD
+concord metrics "$run" --json
+```
+
+Expect `ready_for_review`. Inspect the three changes from `pending` to `v1`. Compare the checked commit with the worktree's `HEAD` and the metrics field `candidate_commit`. If you approve that exact commit for local review, paste its full ID at the next prompt.
+
+```bash
+read -r -p "Checked commit ID: " candidate
+concord publish "$run" --commit "$candidate" --approve
+concord status "$run"
+concord metrics "$run" --json
+git -C "$demo/source" rev-parse concord-review/demo main
+```
+
+The first Git ID should match the checked candidate. The second should match the original base. The outcome is `published_for_review` and `accepted` stays false. Publication creates a local review branch. A human decides whether to merge later. See [metric definitions](SUPERVISION.md#measure-a-run) for timing, control counts and unavailable measurements.
+
+## Check failure and recovery
+
+The following optional script runs all four fixed cases outside your own project. It approves **only the generated fixtures**. Run it from this source directory with the virtual environment active. Each case needs a fresh directory.
+
+```bash
+cases=$(mktemp -d)
+for scenario in compatible incompatible handoff failed-worker
+do
+  python -I examples/browser_demo.py --scenario "$scenario" \
+    --root "$cases/$scenario" --evidence "$cases/$scenario.json" || break
+done
+concord recover "$cases/failed-worker/run"
+concord metrics "$cases/failed-worker/run"
+```
+
+| Scenario | Expected outcome | What to check |
+| --- | --- | --- |
+| `compatible` | `published_for_review` | Two workers pass, a wrong SHA is refused and the checked SHA is published locally. |
+| `incompatible` | `integration_failed` | Both scope checks pass. The protected check rejects the mismatch with `CHECK_FAILED`. |
+| `handoff` | `published_for_review` | Three workers finish. Exactly one handoff reaches the board. |
+| `failed-worker` | `worker_failed` | The backend exits with code 7 and retains its unfinished file. The frontend reports `HANDOFF_FAILED`. The docs worker finishes. Two processes start. |
+
+To review the rejected integration manually, prepare a fresh `concord demo --root "$work/rejected" --incompatible` and repeat the plan, run and integrate steps with the new directory. Inspect `integration-failure.json` and the preserved worktree. Each integration attempt keeps its own evidence. Use a new reviewed run for another attempt.
+
+## Operating guidance
+
+- For long runs, use `status`, `pause`, `resume`, `stop` and `recover` with the run directory from another terminal. Pause takes effect at command boundaries. Emergency stop can interrupt writes and closes the run. Recovery displays preserved work. After supervisor loss, verify process termination manually and never signal a recorded PID. [Supervision](SUPERVISION.md)
+- Use full option names once and unique keys in a UTF-8 manifest. `PLAN_CHANGED` calls for a fresh review of the branch, committed base and manifest. A worker sees committed files from the reviewed base. Provider steps also require separate billing authorization. [Approval rules](AGENT_MCP.md#provider-adapters)
+- Keep the run directory and any raw activity private. Last-change timestamps record transitions. Run `status` to see current evidence, reasons and suggested actions. `--json` is available for automation.
+- To view the installed fixtures without setting up a local environment, inspect a completed [Try Concord workflow](https://github.com/DanyVX/Concord/actions/workflows/try-concord.yml) for the revision you want. Earlier runs may contain only the original two cases. Artifacts expire after 14 days.

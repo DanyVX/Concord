@@ -1,4 +1,4 @@
-# Versions observed on both Python 3.11 and 3.12 in CI 46236830524.
+# Baseline from CI 46236830524, with the MCP SDK and types updated together.
 # CI constraints, not a public runtime lock or a hash-verified supply chain.
 annotated-types==0.8.0
 anyio==4.16.0
@@ -12,8 +12,8 @@ httpx2==2.16.2
 idna==3.20
 jsonschema==4.26.0
 jsonschema-specifications==2025.9.1
-mcp==2.0.0
-mcp-types==2.0.0
+mcp==2.4.1
+mcp-types==2.4.1
 opentelemetry-api==1.45.2
 pycparser==3.12
 pydantic==2.14.4

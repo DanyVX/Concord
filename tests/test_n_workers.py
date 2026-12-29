@@ -8,6 +8,7 @@ import tempfile
 import unittest
 
 from concord import Board, BoardError
+from concord.inspection import inspect_run
 from concord.integration import integrate, publish
 from concord.planning import review_plan, validate_plan
 from concord.supervisor import supervise
@@ -176,6 +177,72 @@ class NWorkerTests(unittest.TestCase):
         Board(self.run_dir/"board.sqlite3").register("unexpected", ["unassigned"])
         self.assert_code("RUN_MISMATCH", integrate, self.run_dir)
         self.assertFalse((self.run_dir/"integration").exists())
+        self.assert_source()
+
+    def named_edge(self, source, target, report="format"):
+        return {"from": {"worker": f"worker{source}", "step": 1},
+                "to": {"worker": f"worker{target}", "step": 1}, "report_id": report}
+
+    def send(self, value, *, report="format", fail=False):
+        return self.step(
+            "import os; from concord.checkpoint import Checkpoint; "
+            "cp = Checkpoint(os.environ['CONCORD_CHECKPOINT']); "
+            f"cp.report('handoff', {value!r}, {report!r}); "
+            + ("raise SystemExit(9)" if fail else "")
+        )
+
+    def test_fan_in_delivers_only_the_requested_producer_and_report_pairs(self):
+        plan = self.plan(3)
+        plan["handoffs"] = [self.named_edge(1, 2), self.named_edge(0, 2)]
+        for i in (0, 1):
+            plan["workers"][i]["steps"].insert(0, self.send(f"private-{i}"))
+        plan["workers"][2]["steps"].insert(0, self.step(
+            "import json,sys,subprocess\n"
+            "r = subprocess.check_output([sys.executable,'-I','-m','concord.checkpoint','read'])\n"
+            "assert json.loads(r)['required_handoffs'] == ["
+            "{'worker':f'worker{i}', 'step':1, 'report_id':'format', "
+            "'message':f'private-{i}', 'trust':'unverified_agent_report'} for i in (0,1)]\n"))
+        fingerprint = review_plan(plan)["fingerprint"]
+        changed = {**plan, "handoffs": [self.named_edge(1, 2, "other"), self.named_edge(0, 2)]}
+        self.assertNotEqual(fingerprint, review_plan(changed)["fingerprint"])
+        result = self.execute(plan)
+        self.assertTrue(all(w["state"] == "scope_checked" for w in result["workers"]), result)
+        self.assertNotIn("private-", json.dumps(inspect_run(self.run_dir)))
+        self.assertEqual(len(integrate(self.run_dir)["candidates"]), 3)
+        self.assert_source()
+
+    def test_wrong_producer_and_wrong_id_block_downstream_workers(self):
+        plan = self.plan(4)
+        plan["workers"][1]["steps"].insert(0, self.send("other-producer"))
+        plan["workers"][0]["steps"].insert(0, self.send("wrong-id", report="other"))
+        plan["handoffs"] = [self.named_edge(1, 0), self.named_edge(0, 2), self.named_edge(2, 3)]
+        result = self.execute(plan)
+        self.assertEqual([w["code"] for w in result["workers"]],
+                         [None, None, "HANDOFF_REPORT_MISSING", "HANDOFF_FAILED"])
+        view = inspect_run(self.run_dir)
+        self.assertEqual(view["workers"][2]["handoff_failure"],
+                         {"worker": "worker0", "step": 1, "report_id": "format"})
+        self.assertEqual(view["workers"][3]["waiting_on"],
+                         [{"worker": "worker2", "step": 1, "report_id": "format"}])
+        for name in ("worker2", "worker3"):
+            self.assertFalse((self.run_dir / "checkpoints" / name).exists())
+        self.assertNotIn("other-producer", json.dumps(view))
+        self.assert_code("SUBMISSION_MISSING", integrate, self.run_dir)
+        with sqlite3.connect(self.run_dir / "runtime.sqlite3") as db:
+            db.execute("UPDATE worker SET handoff_failure=? WHERE id='worker2'",
+                       (json.dumps({"worker":"worker0","step":True,"report_id":"format"}),))
+        self.assert_code("RUN_MISMATCH", inspect_run, self.run_dir)
+        self.assert_source()
+
+    def test_matching_report_from_a_failed_command_is_never_delivered(self):
+        plan = self.plan(3)
+        plan["workers"][0]["steps"] = [self.send("failed-secret", fail=True)]
+        plan["handoffs"] = [self.named_edge(0, 1)]
+        result = self.execute(plan)
+        self.assertEqual([w["code"] for w in result["workers"]], ["PROCESS_EXIT_9", "HANDOFF_FAILED", None])
+        self.assertFalse((self.run_dir / "checkpoints/worker1").exists())
+        page = Board(self.run_dir / "board.sqlite3", read_only=True).read_updates()
+        self.assertNotIn("failed-secret", json.dumps(page))
         self.assert_source()
 
     def test_legacy_two_worker_descriptor_and_fingerprint(self):

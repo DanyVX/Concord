@@ -14,7 +14,7 @@ The trial launches four potentially billable model commands (two stages per prov
 ## Evidence
 Success requires actual overlapping Codex and Claude command intervals, observed MCP reads, exact bidirectional peer acknowledgements and verified scoped file content, two scope-checked commits and unchanged source main. The log reports minimal summary, exact Concord source revision, independent committed peer-byte verification and provider versions. Any error is a failed or blocked live gate, not permission to claim verified provider support. Preserve only non-sensitive diagnostic evidence in GitHub.
 
-The workflow checks CLI flags without credentials on PRs changing the workflow. This verifies installation and flag presence, not runtime authentication or model behavior. The PR preflight checks the exact event revision; the paid job only runs on explicitly reviewed main. CLI versions remain pinned and must be updated through reviewed PRs.
+The workflow checks CLI flags without credentials on PRs changing the workflow, its dependencies, the launcher, CLI parser, provider and checkpoint adapters or related tests. This verifies installation and flag presence, not runtime authentication or model behavior. The PR preflight checks the exact event revision; the paid job only runs on explicitly reviewed main. CLI versions remain pinned and must be updated through reviewed PRs.
 
 
 ## Sector 12 — live evidence record
@@ -34,7 +34,7 @@ Record the following non-sensitive fields in the issue after an authorized attem
 |---|---|
 | Attempt and outcome | Workflow run URL, UTC date, reviewed and observed source revisions, pass / failed / blocked |
 | Provider identity | Actual Codex and Claude CLI versions; model selection if known (default/unknown otherwise) |
-| Overlap | Positive provider_overlap_seconds from the trial gate |
+| Overlap | Positive overlap of confirmed first-stage process lifetimes recorded as provider_overlap_seconds |
 | Checkpoint exchange | peer_exchange_verified=true; gate checks four provider checkpoint reads, peer decisions and exact acknowledgements |
 | Candidate evidence | scope_checked_candidates=2, committed_peer_bytes_verified=true; gate checks distinct immutable commits and assigned content |
 | Source preservation | source_unchanged=true refers to the generated fixture repository's main and clean source checkout |
@@ -42,3 +42,9 @@ Record the following non-sensitive fields in the issue after an authorized attem
 | Review | Reviewer, discrepancies, non-sensitive failure code if any, disposition and next action |
 
 Pass only when the authorized live job succeeds, its minimal JSON satisfies the required checks, and the reviewer confirms exact revision and no contradictory evidence. A skipped job, missing credentials, declined consent, revision mismatch, or unavailable prerequisite is blocked; a started trial that fails or lacks required evidence is failed/inconclusive, not verified support. Keep #11 open in all non-pass cases. Revoke/rotate trial credentials according to owner policy. No raw logs, prompts, provider caches, or private workspace artifacts should be pasted into GitHub. A pass establishes a narrow interoperability feasibility result only; it does not establish independent security, HCI or benchmark validity.
+
+## What the timing proves
+
+The trial intersects the first-stage intervals from launch to the last poll that confirmed each leader was alive. The later observation of exit may include scheduler delay. A short process may supply too little evidence and fail the gate even if the commands overlapped. The two first-stage exits must precede both second-stage launches. The verifier also checks the observed read cursor, the exact adjacent report, request ID, trust fields and immutable committed bytes. Legacy start/end pairs are insufficient for a new trial.
+
+A passing local fixture exercises these recording and validation paths only. Process overlap cannot establish simultaneous model inference, API cost, tool use by an authenticated client or an advantage over a sequential solution.

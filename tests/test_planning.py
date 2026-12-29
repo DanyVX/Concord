@@ -89,6 +89,16 @@ class PlanningTests(unittest.TestCase):
             validate_plan({**self.handoff_plan(), "handoffs": [edge], "synchronize_checkpoints": True})
         self.assertEqual(raised.exception.code, "INVALID_HANDOFF")
 
+    def test_handoff_report_id_uses_existing_request_id_shape(self):
+        edge = {"from": {"worker": "alpha", "step": 1}, "to": {"worker": "beta", "step": 2}}
+        plan = self.handoff_plan()
+        plan["handoffs"] = [{**edge, "report_id": "data_contract-v2"}]
+        self.assertIs(validate_plan(plan), plan)
+        for invalid in (None, "", True, "spaces in id", "a" * 65):
+            with self.subTest(report_id=invalid), self.assertRaises(BoardError) as raised:
+                validate_plan({**plan, "handoffs": [{**edge, "report_id": invalid}]})
+            self.assertEqual(raised.exception.code, "INVALID_HANDOFF")
+
     def test_review_fingerprint_changes_with_handoff(self):
         with tempfile.TemporaryDirectory() as tmp:
             demo = prepare_demo(Path(tmp) / "demo")

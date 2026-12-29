@@ -44,3 +44,39 @@ Use a fixed credential-free Actions workflow instead of an unnecessary web serve
 
 ### D-018 — Finish a tested engineering preview, not a stable release
 Increment to 0.1.0a2 after cumulative audit. Keep verified source, wheel and demos in GitHub Actions; no registry publication, license grant or release tag. No runtime expansion without new evidence. External gates remain explicit and separate from engineering acceptance.
+
+### D-019 — Worker and snapshot bounds
+
+[Milestone 2.1](MILESTONE_2.md) supersedes the two-worker limit in D-008 and the 2,048-event bound in D-011. The scheduler accepts 2–8 workers. At most 8 × 32 × 17 = 4,352 step reports and observations, plus registration, claims and submissions, fit in an 8,192-event frozen inbox. The page size remains 100. These bounds apply to supervised runs, not to arbitrary direct board calls.
+
+### D-020 — One evidence check for review advice and publication
+
+[R1](AUDIT.md#recovery-issue-r1--evidence-integrity-and-operator-trust) reproduced optimistic status and inconsistent results. Status reuses the read-only verification path for completed runs. The cost is extra Git reads when evaluating a candidate. Favor consistent approval advice over a stale cached result. Bind new descriptors to runtime state, keep historical two-worker reads, validate records and verify the actual ordered merge parents. A digest can catch drift across stores. It cannot authenticate a shared OS account. No changes to the reviewed plan fingerprint algorithm, live-provider permissions or source branch.
+
+### D-021 — Exact execution consent
+
+Require full, unique CLI options and unique JSON keys. One shared parser handles user commands, worker entry points and the experimental trial. Keep the fingerprint algorithm unchanged. A legacy local command can still be invoked without a fingerprint, but a potentially billable provider plan needs the reviewed fingerprint and separate permission before setup. Omit raw arguments and Git stderr from failures, and exclude event bodies from default activity queries. The useful tradeoff is less diagnostic detail in exchange for lower disclosure risk. See [R2](AUDIT.md#recovery-issue-r2--unambiguous-plans-and-approvals).
+
+### D-022 — Lock shared Git administration and order worker launch
+
+Use the existing Linux and SQLite facilities. A nonblocking lock on the Git common directory coordinates all linked sources without a stale lease file. Serialize actual dispatch with accepted controls. A stop vetoes downstream integration. Command completion has to be observed within its deadline. Filtering processes by group before opening status files reduces unnecessary reads. Uncertain membership blocks success, and abrupt supervisor loss still requires manual quiescence checks. See [R3](AUDIT.md#recovery-issue-r3--repository-administration-and-command-boundaries).
+
+### D-023 — Reuse the named report proposal
+
+Adapt [6c83e71](https://github.com/DanyVX/Concord/commit/6c83e71bbfb1a50f1ba580c6b31a96fa01cc3d0f) to the current scheduler. A handoff may require a specific buffered report after the producer checkpoint commits. The consumer receives it even after an earlier ordinary read, with the same trust label as the original event. Retain only named bindings in memory. Successful command completion alone remains sufficient for unnamed edges. This gives content-dependent steps an explicit prerequisite without giving messages control authority. See [R4](AUDIT.md#recovery-issue-r4--content-dependent-handoffs).
+
+### D-024 — Count recorded control requests and report uncertainty
+
+[Per-run metrics](SUPERVISION.md#measure-a-run) reuse inspection and a single runtime read transaction. Keep intent and the accepted request together. If logging breaks, an emergency stop can still be recorded with unknown history after rechecking the supervisor. Use a monotonic clock for elapsed time and a wall clock for timestamps. Intersect confirmed lifetimes when testing process overlap. An exit observed after polling delay can inflate measured concurrency. Provider launches, API calls and human effort are separate quantities. See [R5](AUDIT.md#recovery-issue-r5--observed-run-metrics).
+
+### D-025 — Preserve intermediate edits and page the fixed inbox
+
+Validate up to 1,000 single-parent commits before feeding groups of 32 to Git. Require ordered commit markers, including empty commits, and inspect both sides of renames. Store each new frozen event by sequence in the existing checkpoint database. Read only the requested range and retain the original reader for earlier JSON snapshots. Before seal, compare the inbox bounds and size against the recorded revision. This adds a small table and keeps the public cursor and event format stable. See [R6a measurements](AUDIT.md#recovery-issue-r6a--bounded-history-audits-and-checkpoint-reads).
+
+### D-026 — Identify the local build and exercise the installed interface
+
+Use a development version to distinguish the new wheel from the earlier 0.1.0a2 artifact. Keep real client dependencies optional. Pin the MCP SDK and corresponding types at 2.4.1 to move beyond the advisories on 2.0.0, and expose safe, actionable checkpoint errors through the SDK's supported tool error. Upgrade the workflow action pins to Node 24 revisions. Exercise consent, real worktrees, a named dependency, a failed command and recovery through the installed CLI. [R6b scope](AUDIT.md#recovery-issue-r6b--installable-local-preview)
+
+### D-027 — Check durable receipts before relying on them
+
+A maximum event ID alone missed a removed handoff. Combine continuity and checked row counts with the bounded checkpoint history already retained by the supervisor. Validate named inputs using the consumer's sealed copy and verify cursor order across steps. A suppressed control write must roll back its request. An emergency stop can still proceed if the auxiliary history is unavailable. Keep evidence for diagnosis and preserve the cooperative trust boundary. [R7a evidence](AUDIT.md#r7a--complete-event-and-checkpoint-evidence)

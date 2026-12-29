@@ -1,12 +1,31 @@
 # Alpha engineering preview
 
-Package version: 0.1.0a2. Supported target: Linux, Git, Python 3.11/3.12. The core CLI has no mandatory third-party dependency; the experimental MCP adapter requires the optional `mcp` extra. GitHub Actions builds a wheel and exercises the installed command from outside the source checkout in a clean virtual environment. The tested wheel and scripted smoke evidence are available from the successful main-branch CI run's artifact, subject to artifact retention. No PyPI publication or stable release is implied.
+This branch builds `concord-coordination 0.1.0a3.dev0` for Linux, Git and Python 3.11/3.12. The core CLI uses the standard library. The optional MCP extra pins SDK 2.4.1. Use the artifact for the reviewed branch and revision. Older main artifacts contain earlier preview code. [Installation and walkthrough](QUICKSTART.md)
 
 ## What the preview supports
 
-Cooperative local workers; separate Git worktrees; transactional path reservations; checkpoint report exchange; experimental provider adapters; pinned contract and acceptance checks; reviewed exact-SHA publication to a new local review branch; human-visible status, activity and recovery; scripted A/B/C smoke tests.
+Concord coordinates cooperative workers in separate worktrees with transactional reservations and named checkpoint handoffs. Operators can inspect status, activity and local run metrics, pause or stop work, recover files and review a detached integration. The supervisor verifies pinned contracts and acceptance checks before creating a local review branch for an explicitly approved commit.
 
 The revamp adds frozen checkpoint pagination, stronger integration integrity, structured failure evidence, pinned CI dependency versions, measured idle-update reduction and [browser-only scripted walkthrough](https://github.com/DanyVX/Concord/actions/workflows/try-concord.yml). See [final audit](AUDIT.md) and [development status](../DEVELOPMENT_STATUS.md) for exact revision evidence.
+
+## Build, verify and roll back
+
+From a clean checkout of the approved revision, build into a new directory. Use the same Python, build backend and commit timestamp for a repeat build.
+
+```bash
+out=$(mktemp -d)
+SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)
+export SOURCE_DATE_EPOCH
+python -m pip wheel --no-deps . -w "$out"
+sha256sum "$out"/*.whl
+python -m venv "$out/venv"
+source "$out/venv/bin/activate"
+python -m pip install --no-index --no-deps "$out"/*.whl
+python -m pip check
+concord --version
+```
+
+Run the [installed scenarios](QUICKSTART.md#check-failure-and-recovery) with this environment. Keep the previous environment, wheel, digest and run evidence while validating a replacement. Finish or stop active workers through their original supervisor and verify quiescence. For rollback, select the previous environment for new runs. Retain the matching binaries and SDK to inspect each existing run. Earlier versions cannot read every newer checkpoint format. Preserve each worktree and avoid editing live databases.
 
 ## Release gates still open
 
