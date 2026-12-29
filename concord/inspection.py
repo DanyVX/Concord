@@ -108,10 +108,10 @@ def integration_view(root, meta, state):
                 "code": exc.code, "diagnostic": explain(exc.code)}
 
 
-def inspect_run(root):
+def inspect_run(root, *, include_metrics=False):
     from .supervisor import RunState
     root=Path(root).resolve()
-    data=RunState(root).snapshot()
+    data = RunState(root).snapshot(include_metrics=include_metrics)
     data["observed_at"]=datetime.now(timezone.utc).isoformat()
     for worker in data["workers"]:
         worker["diagnostic"]=explain(worker["code"])

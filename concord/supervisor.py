@@ -68,27 +68,57 @@ class RunState:
             db.executescript("""
                 BEGIN IMMEDIATE;
                 CREATE TABLE control (id INTEGER PRIMARY KEY CHECK(id=1), intent TEXT,
-                    state TEXT, base TEXT, updated REAL, descriptor_sha256 TEXT);
+                    state TEXT, base TEXT, updated REAL, descriptor_sha256 TEXT,
+                    started REAL, duration REAL, request_count INTEGER, launches INTEGER, provider_launches INTEGER);
+                CREATE TABLE control_request (seq INTEGER PRIMARY KEY,
+                    action TEXT NOT NULL CHECK(action IN ('pause','resume','stop')), requested REAL NOT NULL);
                 CREATE TABLE worker (id TEXT PRIMARY KEY, state TEXT, step INTEGER,
                     total INTEGER, pid INTEGER, code TEXT, elapsed REAL, commit_sha TEXT, scopes TEXT, updated REAL,
                     handoff_failure TEXT);
             """)
             binding = descriptor_digest(descriptor, workers) if descriptor is not None else None
-            db.execute("INSERT INTO control VALUES (1,'run','starting',?,?,?)", (base, time.time(), binding))
+            started = time.time()
+            db.execute("INSERT INTO control VALUES (1,'run','starting',?,?,?,?,NULL,0,0,0)",
+                       (base, started, binding, started))
             db.executemany("INSERT INTO worker VALUES (?,'pending',0,?,NULL,NULL,0,NULL,?,?,NULL)",
                            [(w["id"], len(w["steps"]), json.dumps(scopes_for(w["scopes"])),time.time()) for w in workers])
+
+    def _begin_control(self, db):
+        db.execute("BEGIN IMMEDIATE")
+        row = self._control_row(db)
+        if row["state"] in {"finished", "recovery_required"} or row["intent"] == "stop":
+            raise BoardError("RUN_CLOSED", "Run is closed or stopping. Inspect preserved work.")
+        if not self.active():
+            raise BoardError("SUPERVISOR_MISSING", "Supervisor is not active. Use recover. Do not restart this run.")
+        return row
 
     def control(self, intent):
         if intent not in {"pause", "run", "stop"}:
             raise BoardError("INVALID_CONTROL", "Choose pause, resume or stop.")
         with self.connect() as db:
-            db.execute("BEGIN IMMEDIATE")
-            row = self._control_row(db)
-            if row["state"] in {"finished", "recovery_required"} or row["intent"] == "stop":
-                raise BoardError("RUN_CLOSED", "Run is closed or stopping; inspect preserved work.")
-            if not self.active():
-                raise BoardError("SUPERVISOR_MISSING", "Supervisor is not active. Use recover; do not restart this run.")
-            db.execute("UPDATE control SET intent=?,updated=? WHERE id=1", (intent, time.time()))
+            row = self._begin_control(db)
+            now = time.time()
+            if "request_count" in row.keys():
+                count = row["request_count"]
+                try:
+                    if type(count) is not int or not 0 <= count < 2**63 - 1:
+                        raise sqlite3.IntegrityError("Invalid control history")
+                    count += 1
+                    action = "resume" if intent == "run" else intent
+                    inserted = db.execute("INSERT INTO control_request VALUES (?,?,?)", (count, action, now))
+                    if inserted.rowcount != 1:
+                        raise sqlite3.IntegrityError("Control was not recorded")
+                except sqlite3.DatabaseError as exc:
+                    if intent != "stop":
+                        raise BoardError("CONTROL_FAILED", "Control could not be recorded. Check status and preserve the run.") from exc
+                    if not db.in_transaction:
+                        # SQLite rolled back the whole request, releasing the
+                        # lock. Recheck the live supervisor before writing.
+                        self._begin_control(db)
+                        now = time.time()
+                    count = None
+                db.execute("UPDATE control SET request_count=? WHERE id=1", (count,))
+            db.execute("UPDATE control SET intent=?,updated=? WHERE id=1", (intent, now))
 
     def active(self):
         try:
@@ -101,13 +131,19 @@ class RunState:
         except FileNotFoundError:
             return False
 
-    def snapshot(self):
+    def snapshot(self, *, include_metrics=False):
         with self.connect(read_only=True) as db:
             db.execute("BEGIN")
             state = dict(self._control_row(db))
             rows = [dict(r) for r in db.execute("SELECT * FROM worker ORDER BY id")]
-        _validate_runtime(state, rows)
-        active = self.active()
+            _validate_runtime(state, rows)
+            extra = {}
+            if include_metrics:
+                from .metrics import measurements
+                extra["measurements"] = measurements(db, state, rows)
+            active = self.active()
+        for key in ("started", "duration", "request_count", "launches", "provider_launches"):
+            state.pop(key, None)
         if not active and state["state"] != "finished":
             state["state"] = "recovery_required"
             for row in rows:
@@ -123,7 +159,7 @@ class RunState:
                 row["pid"] = None
             if row["state"] == "unknown":
                 row["code"] = "SUPERVISOR_MISSING"
-        return {"run": state, "supervisor_active": active, "workers": rows,
+        return {**extra, "run": state, "supervisor_active": active, "workers": rows,
                 "accepted": False, "recovery": "Worktrees and reservations retained. Never signal a recorded PID after supervisor loss."}
 
     def intent(self):
@@ -136,11 +172,16 @@ class RunState:
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = self._control_row(db)
-            yield row["intent"] == "run" and row["state"] == "running"
+            yield db if row["intent"] == "run" and row["state"] == "running" else None
 
-    def run_state(self, state):
+    @staticmethod
+    def launched(db, provider):
+        db.execute("UPDATE control SET launches=launches+1, provider_launches=provider_launches+? WHERE id=1",
+                   (int(provider is not None),))
+
+    def run_state(self, state, *, duration=None):
         with self.connect() as db:
-            db.execute("UPDATE control SET state=?,updated=? WHERE id=1", (state, time.time()))
+            db.execute("UPDATE control SET state=?,updated=?,duration=? WHERE id=1", (state, time.time(), duration))
 
     def worker(self, name, state, step, *, pid=None, code=None, elapsed=0, commit=None, handoff_failure=None):
         details = json.dumps(handoff_failure) if handoff_failure is not None else None
@@ -289,6 +330,7 @@ def _run(plan, root, manager, preview, handoffs):
     with (root / "supervisor.lock").open("xb") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         descriptor = save_run(root, manager, plan, preview=preview)
+        run_start = time.monotonic()
         state.initialize(plan["workers"], manager.base_sha, descriptor=descriptor)
         board = Board(root / "board.sqlite3")
         live, index, totals, tokens, done, workspaces = {}, {}, {}, {}, set(), {}
@@ -306,7 +348,6 @@ def _run(plan, root, manager, preview, handoffs):
                 state.worker(name, status, step, **details)
                 last_updates[name] = current
 
-        run_start = time.monotonic()
         try:
             for w in plan["workers"]:
                 n = w["id"]
@@ -323,15 +364,20 @@ def _run(plan, root, manager, preview, handoffs):
                         continue
                     i = index[n]
                     if n in live:
-                        p, t0 = live[n]
+                        p, t0, last_alive = live[n]
+                        sampled = time.monotonic()
                         exited = _exited(p)
-                        expired = time.monotonic() - t0 >= w["steps"][i]["timeout"]
+                        observed = time.monotonic()
+                        expired = observed - t0 >= w["steps"][i]["timeout"]
                         if not (intent == "stop" or expired or exited):
+                            # Presence before waitid is conservative. Late observation
+                            # of an exit cannot establish overlap with a peer.
+                            live[n] = (p, t0, sampled)
                             continue
                         extra = _group_members(p.pid) if exited else []
                         quiescent = _end_group(p)
                         del live[n]
-                        totals[n] += time.monotonic() - t0
+                        totals[n] += observed - t0
                         if not quiescent or extra:
                             result, code = "recovery_required", "LINGERING_PROCESS"
                         elif intent == "stop":
@@ -347,7 +393,8 @@ def _run(plan, root, manager, preview, handoffs):
                                 done.add(n)
                                 continue
                             board.commit_checkpoint(n, i, snapshot, reports, reads,
-                                timing={"started": t0 - run_start, "ended": time.monotonic() - run_start},
+                                timing={"started": t0 - run_start, "last_alive": last_alive - run_start,
+                                        "ended": observed - run_start},
                                 provider=w["steps"][i].get("provider"))
                             # Only a successful board commit can release named consumers.
                             for report in reports:
@@ -416,8 +463,8 @@ def _run(plan, root, manager, preview, handoffs):
                             snapshot["required_handoffs"] = required
                         # Capture the board outside the short control transaction.
                         # A pause/stop accepted during setup takes priority over launch.
-                        with state.dispatch() as permitted:
-                            if not permitted:
+                        with state.dispatch() as dispatch:
+                            if dispatch is None:
                                 continue
                             cp = Checkpoint.create(root / "checkpoints" / n / (str(i) + ".sqlite3"), snapshot)
                             checkpoints[n] = cp
@@ -433,7 +480,9 @@ def _run(plan, root, manager, preview, handoffs):
                             except OSError:
                                 p = None
                             else:
-                                live[n] = (p, time.monotonic())
+                                started = time.monotonic()
+                                live[n] = (p, started, started)
+                                state.launched(dispatch, step.get("provider"))
                         if p is None:
                             cp.discard()
                             update_worker(n, "failed", i, code="LAUNCH_FAILED", elapsed=totals[n])
@@ -441,9 +490,9 @@ def _run(plan, root, manager, preview, handoffs):
                             continue
                         update_worker(n, "running", i, pid=p.pid, elapsed=totals[n])
                 time.sleep(.03)
-            state.run_state("finished")
+            state.run_state("finished", duration=time.monotonic() - run_start)
         except BaseException:
-            for p, _ in live.values():
+            for p, _, _ in live.values():
                 try:
                     _end_group(p)
                 except (OSError, subprocess.SubprocessError):

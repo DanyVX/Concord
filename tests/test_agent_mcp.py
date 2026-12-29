@@ -1,5 +1,6 @@
 """Credential-free tests of the actual MCP protocol and supervisor checkpoints."""
 import asyncio
+import copy
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,8 @@ from mcp.client.stdio import stdio_client
 from concord import Board, BoardError
 from concord.checkpoint import Checkpoint
 from concord.demo import prepare_demo
+from concord.metrics import run_metrics
+from concord.planning import review_plan
 from concord.providers import preflight, provider_argv, provider_environment
 from concord.supervisor import supervise, validate_plan
 from examples.live_provider_trial import assess, plan_for, verify_committed_results
@@ -170,33 +173,117 @@ class AdapterTests(unittest.TestCase):
         validate_plan(plan)
         self.assertNotIn(decisions["beta"], plan["workers"][0]["steps"][1]["prompt"])
         self.assertNotIn(decisions["alpha"], plan["workers"][1]["steps"][1]["prompt"])
-        result = {"workers": [{"id":"alpha","state":"scope_checked","commit_sha":"a"*40},
+        result = {"run": {"state": "finished", "intent": "run"},
+                  "workers": [{"id":"alpha","state":"scope_checked","commit_sha":"a"*40},
                               {"id":"beta","state":"scope_checked","commit_sha":"b"*40}]}
         with self.assertRaises(BoardError) as ctx:
             assess(result, [], decisions)
         self.assertEqual(ctx.exception.code, "LIVE_GATE_FAILED")
         events = []
-        for name, peer, provider, seq in (("alpha", "beta", "codex", 1), ("beta", "alpha", "claude", 2)):
+        for name, peer, provider, seq in (("alpha", "beta", "codex", 1), ("beta", "alpha", "claude", 3)):
             events.append({"worker": name, "kind": "decision_proposal", "seq": seq,
-                           "payload": {"checkpoint": 0, "message": decisions[name]}})
-            events.append({"worker": name, "kind": "handoff", "seq": seq+2,
-                           "payload": {"checkpoint": 1, "message": decisions[peer]}})
+                           "payload": {"checkpoint": 0, "message": decisions[name], "request_id": "decision",
+                                       "trust": "unverified_agent_report"}})
+            events.append({"worker": name, "kind": "handoff", "seq": seq+4,
+                           "payload": {"checkpoint": 1, "message": decisions[peer], "request_id": "ack",
+                                       "trust": "unverified_agent_report"}})
             for i in (0, 1):
-                events.append({"worker": name, "kind": "checkpoint_observed", "seq": seq+4+i*2,
+                events.append({"worker": name, "kind": "checkpoint_observed", "seq": seq+1+i*4,
                                "payload": {"checkpoint": i, "provider": provider, "read_calls": 1,
-                                           "snapshot_after": 0, "snapshot_cursor": 2,
-                                           "timing": {"started": i, "ended": i+1}}})
+                                           "snapshot_after": 0, "snapshot_cursor": 4*i, "snapshot_revision": 4*i,
+                                           "reports": 1, "trust": "observed_checkpoint", "accepted": False,
+                                           "timing": {"started": i, "last_alive": i+0.75, "ended": i+1}}})
         # Synthetic records exercise the gate logic; never count as real evidence.
         self.assertTrue(assess(result, events, decisions)["peer_exchange_verified"])
+        self.assertEqual(assess(result, events, decisions)["provider_overlap_seconds"], 0.75)
+        for index, change in (
+            (0, {"request_id": "other"}), (1, {"request_id": "not-ack"}),
+            (2, {"read_calls": True}), (3, {"snapshot_cursor": 4.0}), (3, {"snapshot_after": 1}),
+            (3, {"timing": {"started": 0.8, "last_alive": 1.3, "ended": 2}}), (2, {"reports": 2}),
+            (2, {"accepted": True}), (0, {"trust": "observed_checkpoint"}),
+            (2, {"timing": {"started": 0, "ended": 1}}),
+            (2, {"timing": {"started": 0, "last_alive": 0, "ended": 1}}),
+            (2, {"timing": {"started": 0, "last_alive": 2, "ended": 1}}),
+            (2, {"timing": {"started": 0, "last_alive": float("nan"), "ended": 1}}),
+            (2, {"timing": None}),
+        ):
+            with self.subTest(change=change):
+                changed = copy.deepcopy(events)
+                changed[index]["payload"].update(change)
+                with self.assertRaises(BoardError) as invalid:
+                    assess(result, changed, decisions)
+                self.assertEqual(invalid.exception.code, "LIVE_GATE_FAILED")
         for invalid in ([], result["workers"][:1], [result["workers"][0]]*2,
                         [{**result["workers"][0],"commit_sha":"b"*40},result["workers"][1]]):
             with self.assertRaises(BoardError):
-                assess({"workers":invalid},events,decisions)
+                assess({**result, "workers": invalid}, events, decisions)
         with self.assertRaises(BoardError):
             assess(result,events+[events[-1]],decisions)
+        for state, intent in (("finished", "stop"), ("recovery_required", "run")):
+            with self.assertRaises(BoardError):
+                assess({**result, "run": {"state": state, "intent": intent}}, events, decisions)
+        for index, seq in ((0, 0), (1, 3), (3, 20)):
+            changed = copy.deepcopy(events)
+            changed[index]["seq"] = seq
+            with self.assertRaises(BoardError):
+                assess(result, changed, decisions)
         events[1]["payload"]["message"] = "wrong"
         with self.assertRaises(BoardError):
             assess(result, events, decisions)
+
+    def test_trial_verifier_consumes_actual_local_board_and_commits_without_providers(self):
+        # Test the recording path, never provider behavior. Only local Python
+        # fixtures run. Neither vendor code nor a credential is needed.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo, run = root / "repo", root / "run"
+            base = init_repo(repo)
+            decisions = {"alpha": "FORMAT_abc", "beta": "FORMAT_xyz"}
+            plan = plan_for(repo, decisions, {})
+            fingerprint = review_plan(plan)["fingerprint"]
+
+            def fixture(step, path):
+                name = path.parent.name
+                peer = "beta" if name == "alpha" else "alpha"
+                scope = "backend" if name == "alpha" else "frontend"
+                code = (
+                    "from pathlib import Path\nimport os, time\n"
+                    "from concord.checkpoint import Checkpoint\n"
+                    "cp = Checkpoint(os.environ['CONCORD_CHECKPOINT'])\n"
+                    "page = cp.read()\n"
+                )
+                if path.stem == "0":
+                    code += (
+                        f"Path({str(root / name)!r}).touch()\n"
+                        f"while not Path({str(root / peer)!r}).exists(): time.sleep(.01)\n"
+                        "time.sleep(.2)\n"
+                        f"cp.report('decision_proposal', {decisions[name]!r}, 'decision')\n"
+                    )
+                else:
+                    code += (
+                        f"[value] = [e['payload']['message'] for e in page['events'] "
+                        f"if e['worker'] == {peer!r} and e['kind'] == 'decision_proposal']\n"
+                        "cp.report('handoff', value, 'ack')\n"
+                        f"Path('{scope}/result.txt').write_text(value + '\\n')\n"
+                    )
+                return [sys.executable, "-I", "-c", code]
+
+            with patch("concord.supervisor.preflight"), \
+                    patch("concord.supervisor.provider_argv", side_effect=fixture) as argv, \
+                    patch("concord.supervisor.provider_environment", side_effect=lambda vendor, env, home: env):
+                result = supervise(plan, run, allow_provider=True, expect_plan=fingerprint)
+            self.assertEqual(argv.call_count, 4)
+            events = Board(run / "board.sqlite3", read_only=True).read_updates()["events"]
+            report = assess(result, events, decisions)
+            self.assertGreater(report["provider_overlap_seconds"], 0)
+            self.assertTrue(report["peer_exchange_verified"])
+            self.assertFalse(report["accepted"])
+            verify_committed_results(repo, result, decisions)
+            metrics = run_metrics(run)
+            self.assertEqual(metrics["processes"], {"worker": 6, "provider": 4})
+            self.assertIsNone(metrics["usage"]["api_calls"])
+            self.assertEqual(git(repo, "rev-parse", "main"), base)
+            self.assertEqual(git(repo, "status", "--porcelain"), "")
 
     def test_live_trial_independently_verifies_committed_peer_bytes(self):
         with tempfile.TemporaryDirectory() as tmp:

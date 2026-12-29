@@ -7,6 +7,7 @@ The Linux/POSIX supervisor executes 2–8 trusted, cooperative worker plans in s
 - python -m concord plan plan.json — validate manifest shape and review commands and scopes.
 - python -m concord run plan.json --run-dir /absolute/separate/new-run --expect-plan FINGERPRINT --approve — replace FINGERPRINT with the value you reviewed and start a foreground run.
 - python -m concord status /absolute/separate/new-run — observe run and worker states.
+- python -m concord metrics /absolute/separate/new-run --json — export observations without raw worker text.
 - python -m concord pause /absolute/separate/new-run — request a pause after active commands finish.
 - python -m concord resume /absolute/separate/new-run — permit new steps.
 - python -m concord stop /absolute/separate/new-run — emergency stop; kills supervised process groups, may interrupt writes.
@@ -19,6 +20,21 @@ Manifest example (replace the repository path and commands with trusted local co
 ```json
 {"repository":"/tmp/disposable-repo","run_id":"trial1","workers":[{"id":"backend","scopes":["backend"],"steps":[{"argv":["python","-c","print('checkpoint')"],"timeout":10}]},{"id":"frontend","scopes":["frontend"],"steps":[{"argv":["python","-c","print('checkpoint')"],"timeout":10}]}]}
 ```
+
+## Measure a run
+
+Use `concord metrics /absolute/separate/new-run` for a summary, or add `--json` to save a versioned observation. Exit 0 means the observation was readable. Inspect `outcome` for worker failure, interruption, a failed check or progress through review. A verified candidate can be `ready_for_review` or `published_for_review`. Neither is human acceptance. Use `status` for the recovery action and named workers.
+
+| JSON field in schema 1 | How to interpret it |
+| --- | --- |
+| `timing.started_at`, `timing.supervision_seconds` | UTC runtime initialization and a monotonic interval from initialization through supervision, including workspace setup, waits, pauses and scope audits. Excludes earlier planning and later integration and review. The interval is null until recorded at completion. |
+| `workers`, `timing.observed_worker_seconds` | Workers ordered by ID and identified only by position. Elapsed time runs from launch through observed termination or cutoff, excluding ongoing commands and cleanup. Parallel intervals can overlap. |
+| `controls` | Successful pause, resume and stop **requests**, including repeats. Totals neither count people nor prove the supervisor reached a pause. Zero requires a recorded history. Older runs report `legacy`. Inconsistent histories report `unavailable`. Both use null counts. |
+| `processes.worker`, `processes.provider` | Recorded launches and the subset for provider steps. A failed launch adds zero. An exit after launch counts even when it fails. Interrupted supervision may leave no reliable count. |
+| `base_commit`, `candidate_commit`, `integration` | Candidate identity and passed check count appear only with verified evidence. Storage and Git can change between observations. |
+| `usage`, `accepted` | API calls, tokens, charges, human time and repair time remain null. No human acceptance is recorded. |
+
+The export omits paths, names, prompts, arguments, raw reports and process IDs. Commit IDs and timestamps can still identify a project. Review the output before sharing. Keep the underlying run directory private. New runs record control history in the runtime database alongside the intent change. If that history cannot be written, pause and resume fail. Emergency stop still takes priority when the live intent can safely be updated. Always confirm the resulting state.
 
 ## Wait only for declared handoffs
 

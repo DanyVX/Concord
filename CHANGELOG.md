@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- R5 adds `concord metrics RUN_DIR [--json]` for observed duration, launches, control requests and verified outcomes. The opt-in trial requires confirmed process overlap and consistent checkpoint records.
+
 - R4 lets a dependent step require a named handoff from a specific worker and checkpoint. Both CLI and MCP expose the bound input without rewinding the regular inbox.
 
 - R3 serializes active Concord operations across linked Git worktrees, orders controls against dispatch and rejects late exits. Keep new run directories outside all registered checkouts.

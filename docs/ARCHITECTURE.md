@@ -7,12 +7,13 @@ Human / CLI
   |-- planning (manifest, Git base, pins, fingerprint)
   |-- supervisor (2–8 cooperative subprocesses)
   |     |-- Board / SQLite (scopes, tokens, events)
-  |     |-- RunState / SQLite (observed lifecycle, control intent)
+  |     |-- RunState / SQLite (lifecycle, intent, control history)
   |     |-- WorkspaceManager / Git (per-worker branches/worktrees)
   |     |-- provider launchers (experimental)
   |     +-- frozen checkpoint inbox/outbox / SQLite
   |           +-- worker CLI or MCP (read snapshot, buffer report)
   |-- inspection + diagnostics (read-only status and explanations)
+  |-- metrics (selected observations, no external collection)
   |-- integration (quiescent histories + current reservations + pins)
   |     +-- detached integration worktree -> trusted checks
   |          -> exact commit approval -> create-only local review ref
@@ -34,6 +35,7 @@ Human / CLI
 | evidence.py / integration-failure.json | Strict JSON reads and atomic create-only records | Raw output, acceptance or hostile-user integrity |
 | Git review ref | Actual publication of review candidate | Main merge or acceptance |
 | inspection.py | Read-only projection and next action | Freshness beyond recorded evidence |
+| metrics.py | [Per-run observations](SUPERVISION.md#measure-a-run) from inspection and a runtime read transaction | API usage, cost, human effort or acceptance |
 | benchmark.py | Scripted outcomes and elapsed time | Model performance or usability |
 
 Git and SQLite are separate authorities, not a distributed atomic transaction. Run metadata and checkpoint stores are accessible to the same OS user. Supervision, integration and publication each take the [repository lock](WORKSPACES.md#shared-repository-administration). Control requests and final launch decisions take the runtime database write lock. Workers must be quiescent before integration. No automatic ownership takeover.
@@ -62,7 +64,7 @@ The worker MCP exposes only get_checkpoint and publish_report; CLI fallback has 
 | FR-06 | supervisor.py, inspection.py, CLI; test_supervisor, test_human_interface | Cooperative processes; inspection-only recovery |
 | FR-07 | workspaces.py, integration.py; test_workspaces, test_integration | Revalidate quiescent history and pristine detached state; cooperative threat model |
 | FR-08 | integration.py; test_integration | Explicit local review publication only |
-| FR-09 | benchmark.py and checkpoint timing; test_benchmark | Scripted metrics; real usage/human telemetry outstanding |
+| FR-09 | metrics.py, supervisor.py and benchmark.py, covered by test_metrics and test_benchmark | Request counts and local timings. No real usage or human effort telemetry |
 
 ## Sector 02 design decision
 

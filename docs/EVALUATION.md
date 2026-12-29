@@ -24,6 +24,8 @@ Pilot: four tasks across coupling levels, two repetitions per condition (24 runs
 ## Measures
 Verified success, elapsed time including preparation/integration, agent time, reported token/cost usage, merge conflicts, cross-component failures, repair duration, intervention count and human minutes, checkpoint compliance. Mark unavailable telemetry explicitly. Report failed and timed-out runs, medians and per-task outcomes. Distinguish system throughput from human workload.
 
+Use [per-run metrics](SUPERVISION.md#measure-a-run) for local supervision time and control requests. Collect total study time, actual costs and participant interventions separately under the trial protocol. A provider process can issue zero or many API requests. Repeated control requests and overlapping worker seconds are distinct from human effort.
+
 ## Proposed success thresholds
 Before scored trials review and freeze practical targets: C at least 20% faster than A on predefined low/medium coupling tasks, C at least 25% lower repair time than B, no material loss of success rate, and C no more than 1.5x A's token usage where comparable. These are provisional engineering goals, not validated thresholds. Negative or inconclusive results are acceptable.
 

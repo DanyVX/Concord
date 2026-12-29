@@ -64,3 +64,7 @@ Use the existing Linux and SQLite facilities. A nonblocking lock on the Git comm
 ### D-023 — Reuse the named report proposal
 
 Adapt [6c83e71](https://github.com/DanyVX/Concord/commit/6c83e71bbfb1a50f1ba580c6b31a96fa01cc3d0f) to the current scheduler. A handoff may require a specific buffered report after the producer checkpoint commits. The consumer receives it even after an earlier ordinary read, with the same trust label as the original event. Retain only named bindings in memory. Successful command completion alone remains sufficient for unnamed edges. This gives content-dependent steps an explicit prerequisite without giving messages control authority. See [R4](AUDIT.md#recovery-issue-r4--content-dependent-handoffs).
+
+### D-024 — Count recorded control requests and report uncertainty
+
+[Per-run metrics](SUPERVISION.md#measure-a-run) reuse inspection and a single runtime read transaction. Keep intent and the accepted request together. If logging breaks, an emergency stop can still be recorded with unknown history after rechecking the supervisor. Use a monotonic clock for elapsed time and a wall clock for timestamps. Intersect confirmed lifetimes when testing process overlap. An exit observed after polling delay can inflate measured concurrency. Provider launches, API calls and human effort are separate quantities. See [R5](AUDIT.md#recovery-issue-r5--observed-run-metrics).

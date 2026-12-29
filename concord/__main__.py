@@ -15,6 +15,7 @@ from .planning import review_plan
 from .integration import integrate, publish
 from .inspection import activity, inspect_run
 from .demo import prepare_demo
+from .metrics import print_metrics, run_metrics
 from .benchmark import run_smoke
 
 
@@ -127,6 +128,7 @@ def parser():
     events.add_argument("--json", action="store_true")
     for command, help_text in [
         ("status", "Show observed state and checkpoint progress"),
+        ("metrics", "Summarize one run, control requests and observed worker time without raw reports"),
         ("pause", "Request pause after current commands exit"),
         ("resume", "Allow further checkpoint commands"),
         ("stop", "Request emergency termination of process groups; closes this run"),
@@ -162,6 +164,13 @@ def main(argv=None):
                 print("Disposable demo prepared. No workers started; no provider calls.")
                 print("Review: concord plan " + shlex.quote(result["manifest"]))
                 print("Follow the displayed fingerprint and commands; all changes stay in the demo repository.")
+            return 0
+        if args.command == "metrics":
+            result = run_metrics(args.run_dir)
+            if args.json:
+                json_out(result)
+            else:
+                print_metrics(result)
             return 0
         if args.command == "activity":
             result=activity(args.run_dir,args.after,args.limit,details=args.details)

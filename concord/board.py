@@ -299,9 +299,10 @@ class Board:
                 raise BoardError("INVALID_EVENT", "Invalid buffered report.")
         if len({r["request_id"] for r in reports}) != len(reports):
             raise BoardError("INVALID_EVENT", "Duplicate buffered report IDs.")
-        if timing is not None and (not isinstance(timing, dict) or set(timing) != {"started", "ended"}
+        if timing is not None and (not isinstance(timing, dict)
+                or set(timing) not in ({"started", "ended"}, {"started", "last_alive", "ended"})
                 or any(type(v) not in (int, float) or not math.isfinite(v) for v in timing.values())
-                or not 0 <= timing["started"] <= timing["ended"]):
+                or not 0 <= timing["started"] <= timing.get("last_alive", timing["started"]) <= timing["ended"]):
             raise BoardError("INVALID_CHECKPOINT", "Invalid observed timing.")
         if provider not in (None, "codex", "claude"):
             raise BoardError("INVALID_PROVIDER", "Unknown provider.")

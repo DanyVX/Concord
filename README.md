@@ -37,7 +37,7 @@ This runs nine scripted A/B/C smoke trials using real Git repositories and pinne
 - Ordered reports with unverified-agent trust labels and optional [named handoff requirements](docs/SUPERVISION.md#require-a-named-report).
 - Supervised worker processes with pause, resume, emergency stop and recovery inspection.
 - Immutable contract/check pins and exact-commit approval before creating a review branch.
-- Plain-text and JSON CLI, observed status and read-only activity.
+- Plain-text and JSON CLI, observed status, read-only activity and [per-run metrics](docs/SUPERVISION.md#measure-a-run).
 - Optional MCP adapter (`python -m pip install '.[mcp]'`); provider calls require separate authorization.
 
 ## Verification and release
