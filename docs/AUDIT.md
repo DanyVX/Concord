@@ -125,3 +125,15 @@ Compared immutable Sector 00 base eae40775398316a9eb563b0d6fff3fe4f59f5b1b again
 | A-013 | Independent HCI/security/accessibility study #15 and real evaluation/license/distribution #18 remain open. |
 
 Engineering alpha only. No API billing, keys, license decision, public package upload or stable tag. Remaining gates are not waived. Do not add features merely to extend the revamp; use evidence from real evaluation before scope expansion.
+
+## Recovery issue R1 · Evidence integrity and operator trust
+
+**Baseline** `b1c6171004393f7c7816cfed8bf6b49ff98c8445`, 29 December 2026. The owner's recovery brief requests local implementation after the assessment. Related FR-05–08, [#49](https://github.com/DanyVX/Concord/issues/49) documentation categories B, E, F, G, N and the [recovery queue](ROADMAP.md#recovery-work-from-the-29-december-2026-assessment). This change is independent of the draft documentation PRs. It does not authorize a merge or agent takeover.
+
+**Reproduced before editing** in disposable Git demos after both original 108-test suites passed. Empty checks, a failed pass flag and an empty candidate roster all returned `recorded_checks_passed`. A missing board was recreated by publication validation. An empty result caused a KeyError traceback. A malformed contract caused a text-status traceback. An integer pass flag with a contradictory accepted flag produced a review ref. Source main stayed unchanged. Damaged evidence can mislead the maintainer even in a cooperative environment.
+
+**Design and scope.** Make run identity, roster, pins and evidence typed read boundaries in `concord/{evidence,contracts,board,supervisor,integration,inspection}.py`. Reuse Git and existing SQLite authorities. Bind new persisted descriptors to runtime state while preserving the old two-worker shape. Open prior boards read-only. Resolve the checked candidate against the actual submitted commits, pins, pristine checkout and copied scripts before recommending publication or creating a review ref. Failures must preserve evidence and provide useful CLI results. Include related CLI, Git and diagnostics helpers, regression tests, integration and architecture docs, decisions, changelog and status. No new dependency or provider call.
+
+**Alternatives and risks.** Merely hiding tracebacks leaves false successes. A new database or signing service would not solve cooperative state drift across stores. Full revalidation costs additional Git reads. Measure that cost and avoid full audits of active runs. Same-user malicious rewriting and a transaction spanning Git and SQLite are outside the guarantees.
+
+**Acceptance.** Valid 2–8 worker runs and legacy approvals still work. Wrong or missing identity, invalid types, changed check copies, contradictory decisions, broken runtime rows and drift fail closed. Existing-only inspection never creates a missing board. Both text and JSON remain actionable. Verify on real disposable repos, review full diff, execute strict local suites and installed demos. Independent review, exact CI and any authorized upstream integration are separate evidence.
