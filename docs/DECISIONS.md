@@ -72,3 +72,7 @@ Adapt [6c83e71](https://github.com/DanyVX/Concord/commit/6c83e71bbfb1a50f1ba580c
 ### D-025 — Preserve intermediate edits and page the fixed inbox
 
 Validate up to 1,000 single-parent commits before feeding groups of 32 to Git. Require ordered commit markers, including empty commits, and inspect both sides of renames. Store each new frozen event by sequence in the existing checkpoint database. Read only the requested range and retain the original reader for earlier JSON snapshots. Before seal, compare the inbox bounds and size against the recorded revision. This adds a small table and keeps the public cursor and event format stable. See [R6a measurements](AUDIT.md#recovery-issue-r6a--bounded-history-audits-and-checkpoint-reads).
+
+### D-026 — Identify the local build and exercise the installed interface
+
+Use a development version to distinguish the new wheel from the earlier 0.1.0a2 artifact. Keep real client dependencies optional. Pin the MCP SDK and corresponding types at 2.4.1 to move beyond the advisories on 2.0.0, and expose safe, actionable checkpoint errors through the SDK's supported tool error. Upgrade the workflow action pins to Node 24 revisions. Exercise consent, real worktrees, a named dependency, a failed command and recovery through the installed CLI. [R6b scope](AUDIT.md#recovery-issue-r6b--installable-local-preview)

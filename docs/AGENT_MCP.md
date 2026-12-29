@@ -18,9 +18,12 @@ A manifest step can instead have provider ("codex" or "claude"), prompt, timeout
 
 ## Offline verification
 ```sh
-python -m pip install '.[mcp]'
-python -m unittest discover -s tests -v
+python -m pip install -c requirements/ci-constraints.txt '.[mcp]'
+python -m pip check
+python -m examples.ci_tests
 ```
+The preview pins MCP and MCP types at 2.4.1. The core-only `concord-mcp` command returns `MCP_MISSING` with installation guidance when the SDK is unavailable. Checkpoint tools return a stable reason such as `INVALID_CURSOR` or `REQUEST_MISMATCH` with recovery advice. Use the last returned cursor and retry reports with their original request IDs and contents.
+
 The actual SDK stdio test launches a separate server process. Cooperative subprocess tests check fixed views, report buffering, duplicate requests, failure handling, and peer exchange. They do not prove the vendor clients will invoke tools or obey prompts.
 
 ## Live trial (explicitly opt in)

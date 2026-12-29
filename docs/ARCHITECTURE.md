@@ -18,7 +18,7 @@ Human / CLI
   |     +-- detached integration worktree -> trusted checks
   |          -> exact commit approval -> create-only local review ref
   +-- demo / scripted benchmark (disposable fixtures)
-       +-- browser workflow (installed CLI, fixed cases only)
+       +-- installed CLI (compatible, incompatible, handoff, failed worker)
 ```
 
 ## Boundaries and authority
@@ -64,7 +64,7 @@ The worker MCP exposes only get_checkpoint and publish_report; CLI fallback has 
 | FR-06 | supervisor.py, inspection.py, CLI; test_supervisor, test_human_interface | Cooperative processes; inspection-only recovery |
 | FR-07 | workspaces.py, integration.py; test_workspaces, test_integration | Revalidate quiescent history and pristine detached state; cooperative threat model |
 | FR-08 | integration.py; test_integration | Explicit local review publication only |
-| FR-09 | metrics.py, supervisor.py and benchmark.py, covered by test_metrics and test_benchmark | Request counts and local timings. No real usage or human effort telemetry |
+| FR-09 | metrics.py, supervisor.py and benchmark.py, covered by test_metrics, test_benchmark and test_preview | Request counts and local timings. No real usage or human effort telemetry |
 
 ## Sector 02 design decision
 

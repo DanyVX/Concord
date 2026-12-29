@@ -10,14 +10,15 @@
 - [R3 #56](https://github.com/DanyVX/Concord/pull/56) at `3d0fbce72130f9a9b97d0b42d8351cc6357c58ff` coordinates linked worktrees and process lifecycles. Both clean local suites and [core CI](https://github.com/DanyVX/Concord/actions/runs/52489989242) passed 143 tests per version plus installed-wheel scenarios.
 - [R4 #57](https://github.com/DanyVX/Concord/pull/57) at `95650cb9590d7309409baa6218cc1311946eacd4` adapts the [earlier handoff proposal](https://github.com/DanyVX/Concord/commit/6c83e71bbfb1a50f1ba580c6b31a96fa01cc3d0f). Both clean local suites and [core CI](https://github.com/DanyVX/Concord/actions/runs/52490861740) passed 150 tests per version. GitHub preflight also passed without launching a provider.
 - [R5 #58](https://github.com/DanyVX/Concord/pull/58) at `99d96f6b8099db26496206baf6bea2b08b197ae2` adds [run metrics](docs/SUPERVISION.md#measure-a-run) and conservative process timing. Clean local runs and [core CI](https://github.com/DanyVX/Concord/actions/runs/52587898025) passed 163 tests per version. The installed wheel reported both demo outcomes correctly.
-- R6a batches Git diffs and indexes frozen inboxes. [Measurements](docs/AUDIT.md#recovery-issue-r6a--bounded-history-audits-and-checkpoint-reads) at `4e94b35` cover the upper bounds and intermediate edits. Verify the exact candidate, then address package dependencies and the installed walkthrough in R6b.
+- [R6a #59](https://github.com/DanyVX/Concord/pull/59) at `f5669cc0c539657d939b300fe43f8dfffa25941a` passed 182 tests per version locally and in [core CI](https://github.com/DanyVX/Concord/actions/runs/52589474110). [Paired measurements](docs/AUDIT.md#recovery-issue-r6a--bounded-history-audits-and-checkpoint-reads) cover batched Git audits and indexed checkpoint pages.
+- R6b prepares `0.1.0a3.dev0` with the optional SDK update, explicit tool diagnostics and four [installed scenarios](docs/QUICKSTART.md#check-failure-and-recovery). Use the draft PR for exact revision evidence. Review the branches in dependency order, verify the candidate tree again after any change of base and obtain independent review before acceptance.
 - Authenticated providers #11, human validation #15, real comparisons and distribution #18, and owner-managed branch controls remain open.
 
-## Current target: Concord 0.1.0a2 engineering preview
+## Previous target · Concord 0.1.0a2 engineering preview
 
 The credential-free alpha and all revamp Sectors 00–11 are accepted within engineering scope. [Final acceptance in PR #43](https://github.com/DanyVX/Concord/pull/43#issuecomment-7252557998) records the merged revision and verification. Sector 12 is a separate external authenticated live-validation gate, blocked on owner-authorized credentials and billing consent.
 
-## Active authorized work — governance
+## Earlier governance assignment
 
 [Issue #49](https://github.com/DanyVX/Concord/issues/49) and its [OBS-49-01 review](https://github.com/DanyVX/Concord/issues/49#issuecomment-7586512665) define the documentation assignment. Owner authorization is limited to G0 remediation of [draft PR #48](https://github.com/DanyVX/Concord/pull/48); G1 and later governance gates require separate authorization. Consult live issue/PR state and exact-SHA handoff/review comments, not this dated description, for current verdict and candidate. Engine item 2.2 remains pending and paused; external gates remain open and are not the current task.
 

@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## Unreleased · 0.1.0a3.dev0
+
+- R6b adds `demo --handoff` and verifies four installed scenarios, including recovery after a failed worker. Update the optional MCP SDK and matching types to 2.4.1, return actionable tool errors and pin GitHub actions to Node 24 versions.
 
 - R6a batches Git audits, bounds protected file reads and retrieves each frozen inbox page by sequence. Older checkpoint snapshots remain readable.
 
