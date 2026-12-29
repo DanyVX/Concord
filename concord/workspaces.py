@@ -125,6 +125,10 @@ class WorkspaceManager:
                 "--ignore-submodules=none").stdout:
             raise BoardError("DIRTY_WORKSPACE", "Uncommitted changes remain. Review and commit intended work before submission; nothing was deleted.")
 
+        flags = _git(ws.path, "ls-files", "-v", "-z").stdout.split(b"\0")
+        if any(row[:1] == b"S" or row[:1].islower() for row in flags if row):
+            raise BoardError("HIDDEN_INDEX_STATE", "Index flags can hide changes. Preserve and inspect the workspace.")
+
     def _changed_paths(self, ws, head):
         if head == self.base_sha:
             raise BoardError("EMPTY_SUBMISSION", "No new commits exist. Submit only after committing intended changes.")

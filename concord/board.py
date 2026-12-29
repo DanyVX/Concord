@@ -6,6 +6,8 @@ from pathlib import Path
 import re
 import sqlite3
 
+from .evidence import strict_json
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS workers (
     id TEXT PRIMARY KEY
@@ -76,15 +78,22 @@ class Board:
     untrusted agent access is supported by this prototype.
     """
 
-    def __init__(self, path):
-        self.path = Path(path).resolve()
+    def __init__(self, path, *, read_only=False):
+        self.read_only = read_only
+        self.path = Path(path)
+        if read_only and (self.path.is_symlink() or not self.path.is_file()):
+            raise BoardError("BOARD_MISSING", "Cannot verify the existing board. Preserve the run for inspection.")
+        self.path = self.path.resolve()
+        if read_only:
+            return
         with self._connection() as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript(SCHEMA)
 
     @contextmanager
     def _connection(self):
-        db = sqlite3.connect(self.path, timeout=5, isolation_level=None)
+        location = self.path.as_uri() + "?mode=ro" if self.read_only else self.path
+        db = sqlite3.connect(location, uri=self.read_only, timeout=5, isolation_level=None)
         db.row_factory = sqlite3.Row
         try:
             db.execute("PRAGMA foreign_keys=ON")
@@ -328,9 +337,27 @@ class Board:
             self._worker(db, worker)
             active = list(db.execute("SELECT token,scope FROM reservations WHERE worker=? AND active=1", (worker,)))
             for row in db.execute("SELECT seq,payload FROM events WHERE worker=? AND kind='submission_scope_checked' ORDER BY seq DESC", (worker,)):
-                payload = json.loads(row["payload"])
+                try:
+                    payload = strict_json(row["payload"])
+                    if (not isinstance(payload, dict)
+                            or payload.get("trust") != "observed_scope_check"
+                            or payload.get("accepted") is not False
+                            or not isinstance(payload.get("base_sha"), str)
+                            or not isinstance(payload.get("commit_sha"), str)
+                            or not isinstance(payload.get("tokens"), list)
+                            or any(type(t) is not int for t in payload["tokens"])
+                            or len(set(payload["tokens"])) != len(payload["tokens"])
+                            or not isinstance(payload.get("changed_paths"), list)
+                            or not 1 <= len(payload["changed_paths"]) <= 4096
+                            or not all(isinstance(p, str) for p in payload["changed_paths"])
+                            or "event_id" in payload):
+                        raise ValueError("Invalid submission")
+                except (TypeError, ValueError) as exc:
+                    raise BoardError("INVALID_EVIDENCE", "A scope audit is damaged. Preserve the run for inspection.") from exc
                 if payload["base_sha"] != base_sha or payload["commit_sha"] != commit_sha:
                     continue
+                if any(not isinstance(r["scope"], str) for r in active):
+                    raise BoardError("INVALID_EVIDENCE", "A reservation is damaged. Preserve the run for inspection.")
                 if not active or set(payload["tokens"]) != {r["token"] for r in active}:
                     raise BoardError("STALE_FENCE", "Submission ownership changed. Inspect and reapprove a new run.")
                 if not all(any(contains(r["scope"], normalize(p)) for r in active) for p in payload["changed_paths"]):

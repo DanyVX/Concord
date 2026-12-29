@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 import fcntl
 import json
+import sqlite3
 import os
 from pathlib import Path
 import subprocess
@@ -9,9 +10,9 @@ import stat
 import sys
 import time
 
-from .board import Board, BoardError, MAX_WORKERS
-from .contracts import blob, digest, verify_pins
-from .evidence import write_evidence
+from .board import Board, BoardError
+from .contracts import blob, digest, load_run, verify_pins
+from .evidence import read_evidence, write_evidence
 from .workspaces import WorkspaceManager, Workspace, SHA, _git, _head, _line, _common
 
 
@@ -28,28 +29,23 @@ def locked(root):
         yield root
 
 
-def context(root):
+def context(root, *, state=None):
     from .supervisor import RunState
-    meta = json.loads((root / "run.json").read_text(encoding="utf-8"))
-    state = RunState(root).snapshot()
+    if state is None:
+        state = RunState(root).snapshot()
     if state["supervisor_active"] or state["run"]["state"] != "finished":
         raise BoardError("RUN_NOT_FINISHED", "Wait for a finished, quiescent run. Recover interrupted workers manually.")
-    if state["run"]["base"] != meta["base"]:
-        raise BoardError("RUN_MISMATCH", "Run identity does not match the recorded base.")
+    meta = load_run(root, state)
     observed = sorted(row["id"] for row in state["workers"])
-    # Pre-N-worker descriptors did not contain a roster. Only the original
-    # two-worker shape is eligible for that compatibility path.
-    expected = meta.get("workers", observed if len(observed) == 2 else None)
-    if (not isinstance(expected, list) or not 2 <= len(expected) <= MAX_WORKERS
-            or any(not isinstance(name, str) for name in expected)
-            or len({name.casefold() for name in expected}) != len(expected)
-            or sorted(expected) != observed):
-        raise BoardError("RUN_MISMATCH", "Runtime worker roster differs from the reviewed run.")
     if not meta["contracts"] or not meta["checks"]:
         raise BoardError("PINS_REQUIRED", "Start an approved run with at least one contract and one acceptance check.")
     manager = WorkspaceManager(meta["repository"], root / "worktrees", meta["run_id"], base_sha=meta["base"])
-    board = Board(root / "board.sqlite3")
-    if board.status()["workers"] != observed:
+    board = Board(root / "board.sqlite3", read_only=True)
+    try:
+        ownership = board.status()
+    except sqlite3.DatabaseError as exc:
+        raise BoardError("INVALID_EVIDENCE", "The saved board is unavailable. Preserve it for inspection.") from exc
+    if ownership["workers"] != observed:
         raise BoardError("RUN_MISMATCH", "Board worker roster differs from the reviewed run.")
     verify_pins(manager.repository, meta["base"], meta["contracts"] + meta["checks"])
     candidates = []
@@ -62,7 +58,13 @@ def context(root):
         manager._clean(ws)
         if _head(ws.path) != sha:
             raise BoardError("WORKSPACE_CHANGED", "Worker branch moved after submission. Preserve and inspect it.")
-        evidence = board.submission_evidence(row["id"], meta["base"], sha)
+        try:
+            evidence = board.submission_evidence(row["id"], meta["base"], sha)
+        except sqlite3.DatabaseError as exc:
+            raise BoardError("INVALID_EVIDENCE", "The submission record could not be verified.") from exc
+        scopes = sorted(r["scope"] for r in ownership["reservations"] if r["worker"] == row["id"])
+        if scopes != row["scopes"]:
+            raise BoardError("RUN_MISMATCH", "Worker scopes differ from the active board reservations.")
         if list(manager._changed_paths(ws, sha)) != evidence["changed_paths"]:
             raise BoardError("DIFF_MISMATCH", "Actual history differs from recorded scope-check evidence.")
         verify_pins(ws.path, sha, meta["contracts"] + meta["checks"])
@@ -85,9 +87,6 @@ def verify_integration_tree(target, manager, sha):
             or _git(target, "symbolic-ref", "--quiet", "HEAD", allowed=(0,1)).returncode == 0):
         raise BoardError("CANDIDATE_CHANGED", "Integration checkout no longer matches the detached tested commit.")
     manager._clean(Workspace("integration", target, "", manager.base_sha))
-    flags = _git(target, "ls-files", "-v", "-z").stdout.split(b"\0")
-    if any(row[:1] == b"S" or row[:1].islower() for row in flags if row):
-        raise BoardError("HIDDEN_INDEX_STATE", "Integration index contains hidden paths. Preserve and inspect the candidate.")
     if _git(target, "ls-files", "--others", "--ignored", "--exclude-standard", "-z").stdout:
         raise BoardError("IGNORED_ARTIFACTS", "Ignored files remain in the integration checkout. Preserve and inspect; no automatic cleanup.")
 
@@ -95,7 +94,8 @@ def verify_integration_tree(target, manager, sha):
 def verify_check_copy(path, expected):
     try:
         info = path.lstat()
-        if not stat.S_ISREG(info.st_mode) or info.st_size > 1024*1024 or digest(path.read_bytes()) != expected:
+        if (path.parent.is_symlink() or not stat.S_ISREG(info.st_mode)
+                or info.st_size > 1024 * 1024 or digest(path.read_bytes()) != expected):
             raise ValueError("check differs")
     except (OSError, ValueError) as exc:
         raise BoardError("CHECK_COPY_CHANGED", "A copied acceptance script changed or disappeared. Nothing was published.") from exc
@@ -148,10 +148,10 @@ def integrate(run_dir):
                      "-c", "rerere.enabled=false", "merge", "--no-ff", "--no-edit", item["sha"])
             sha = _head(target)
             stage = "candidate_validation"
+            verify_merge_history(target, meta["base"], sha, candidates)
             verify_pins(target, sha, meta["contracts"] + meta["checks"])
             verify_integration_tree(target, manager, sha)
             protected.mkdir(mode=0o700)
-            checks = []
             copies = []
             for number, pin in enumerate(meta["checks"]):
                 stage, check_path = "acceptance_check", pin["path"]
@@ -167,19 +167,16 @@ def integrate(run_dir):
                 for copied, expected in copies:
                     verify_check_copy(copied, expected)
                 verify_integration_tree(target, manager, sha)
-                checks.append({"path": pin["path"], "sha256": pin["sha256"], "passed": True})
             stage, check_path = "revalidation", None
-            _, _, current = context(root)
-            if candidates != current:
+            current_meta, _, current = context(root)
+            if meta != current_meta or candidates != current:
                 raise BoardError("SUBMISSION_CHANGED", "Submission evidence changed while checks ran.")
             source_current(meta, manager.repository)
-            result = {"state": "awaiting_approval", "base": meta["base"], "commit": sha,
-                      "candidates": candidates, "contracts": meta["contracts"], "checks": checks,
-                      "accepted": False, "published": False}
+            result = _passing_result(meta, candidates, sha)
             stage = "record_evidence"
             write_evidence(result_path, result)
             return result
-        except (BoardError, OSError, ValueError, KeyboardInterrupt) as exc:
+        except (BoardError, OSError, ValueError, sqlite3.Error, subprocess.SubprocessError, KeyboardInterrupt) as exc:
             code = exc.code if isinstance(exc, BoardError) else ("INTERRUPTED" if isinstance(exc, KeyboardInterrupt) else "OPERATION_FAILED")
             failure = {"base":meta["base"],"commit":sha,"stage":stage,"check":check_path,
                        "code":code,"accepted":False,"published":False}
@@ -191,26 +188,64 @@ def integrate(run_dir):
             raise
 
 
+def verify_merge_history(repo, base, sha, candidates):
+    """Each --no-ff merge must have the recorded worker as its second parent."""
+    history = _line(repo, "rev-list", "--first-parent", "--parents",
+                    "--max-count=" + str(len(candidates)), sha).splitlines()
+    current = sha
+    for line, candidate in zip(history, reversed(candidates)):
+        parts = line.split()
+        if len(parts) != 3 or parts[0] != current or parts[2] != candidate["sha"]:
+            raise BoardError("CANDIDATE_CHANGED", "Merge parents differ from the reviewed submissions.")
+        current = parts[1]
+    if len(history) != len(candidates) or current != base:
+        raise BoardError("CANDIDATE_CHANGED", "Integration history no longer starts at the approved base.")
+
+
+def _passing_result(meta, candidates, sha):
+    """The complete result of a successful pass over every pinned check."""
+    checks = [{"path": p["path"], "sha256": p["sha256"], "passed": True} for p in meta["checks"]]
+    return {"state": "awaiting_approval", "base": meta["base"], "commit": sha,
+            "candidates": candidates, "contracts": meta["contracts"], "checks": checks,
+            "accepted": False, "published": False}
+
+
+def checked_result(root, meta, manager, candidates):
+    """Read-only proof shared by operator views and final publication."""
+    path = root / "integration-result.json"
+    if not path.is_file():
+        raise BoardError("CHECKS_REQUIRED", "No successful integration result. Run acceptance checks first.")
+    failure = root / "integration-failure.json"
+    if failure.exists() or failure.is_symlink():
+        raise BoardError("INVALID_EVIDENCE", "Conflicting integration records. Preserve the run for inspection.")
+    result = read_evidence(path)
+    sha = result.get("commit")
+    expected = _passing_result(meta, candidates, sha)
+    # Python treats 1, 1.0 and True as equal. Preserve JSON types in this comparison.
+    if (not isinstance(sha, str) or not SHA.fullmatch(sha)
+            or json.dumps(result, sort_keys=True) != json.dumps(expected, sort_keys=True)):
+        raise BoardError("INVALID_EVIDENCE", "Check results do not match the submitted work and approved pins.")
+    verify_merge_history(manager.repository, meta["base"], sha, candidates)
+    return result
+
+
+def verify_review_tree(root, meta, manager, sha):
+    target = root / "integration"
+    verify_integration_tree(target, manager, sha)
+    for number, pin in enumerate(meta["checks"]):
+        verify_check_copy(root / "acceptance" / (str(number) + ".py"), pin["sha256"])
+    verify_pins(target, sha, meta["contracts"] + meta["checks"])
+
+
 def publish(run_dir, approved_sha):
     """Explicit human approval of one exact checked SHA; create-only review ref."""
     with locked(run_dir) as root:
         meta, manager, candidates = context(root)
         source_current(meta, manager.repository)
-        path = root / "integration-result.json"
-        if not path.is_file():
-            raise BoardError("CHECKS_REQUIRED", "No successful integration result. Run acceptance checks first.")
-        result = json.loads(path.read_text(encoding="utf-8"))
-        expected_checks = [{"path": p["path"], "sha256": p["sha256"], "passed": True} for p in meta["checks"]]
-        if (not isinstance(approved_sha, str) or not SHA.fullmatch(approved_sha)
-                or result["state"] != "awaiting_approval" or result["commit"] != approved_sha
-                or result["base"] != meta["base"] or result["candidates"] != candidates
-                or result["contracts"] != meta["contracts"] or result["checks"] != expected_checks):
+        result = checked_result(root, meta, manager, candidates)
+        if not isinstance(approved_sha, str) or result["commit"] != approved_sha:
             raise BoardError("APPROVAL_MISMATCH", "Approve the exact current candidate with its matching test evidence.")
-        target = root / "integration"
-        verify_integration_tree(target, manager, approved_sha)
-        for number, pin in enumerate(meta["checks"]):
-            verify_check_copy(root / "acceptance" / (str(number)+".py"), pin["sha256"])
-        verify_pins(target, approved_sha, meta["contracts"] + meta["checks"])
+        verify_review_tree(root, meta, manager, approved_sha)
         ref = "refs/heads/concord-review/" + manager.run_id
         # Git transaction verifies the original branch and creates a fresh ref together.
         # Never update main or any already existing review ref.

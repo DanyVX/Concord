@@ -2,6 +2,8 @@
 from contextlib import contextmanager
 import fcntl
 import json
+import math
+import re
 import os
 from pathlib import Path
 import signal
@@ -10,9 +12,10 @@ import subprocess
 import time
 
 from .board import Board, BoardError, scopes_for
-from .workspaces import WorkspaceManager
+from .workspaces import WorkspaceManager, SHA, IDENT
 from .checkpoint import Checkpoint
-from .contracts import save_run
+from .contracts import descriptor_digest, save_run
+from .evidence import strict_json
 from .providers import preflight, provider_argv, provider_environment
 from .planning import compile_handoffs, validate_plan, review_plan  # legacy validate_plan import remains supported
 
@@ -27,12 +30,15 @@ class RunState:
         self.path = self.root / "runtime.sqlite3"
 
     @contextmanager
-    def connect(self):
+    def connect(self, *, read_only=False):
+        if self.path.is_symlink():
+            raise BoardError("INVALID_EVIDENCE", "Runtime state was redirected. Preserve it for inspection.")
         if not self.path.is_file():
             if self.root.is_dir():
                 self._incomplete()
             raise BoardError("RUN_MISSING", "Run state is missing. Inspect the run directory; do not reuse it.")
-        db = sqlite3.connect(self.path.as_uri() + "?mode=rw", uri=True, timeout=5)
+        mode = "ro" if read_only else "rw"
+        db = sqlite3.connect(self.path.as_uri() + "?mode=" + mode, uri=True, timeout=5)
         db.row_factory = sqlite3.Row
         try:
             with db:
@@ -56,17 +62,18 @@ class RunState:
             self._incomplete()
         return row
 
-    def initialize(self, workers, base):
+    def initialize(self, workers, base, *, descriptor=None):
         self.path.touch(mode=0o600, exist_ok=False)
         with self.connect() as db:
             db.executescript("""
                 BEGIN IMMEDIATE;
                 CREATE TABLE control (id INTEGER PRIMARY KEY CHECK(id=1), intent TEXT,
-                    state TEXT, base TEXT, updated REAL);
+                    state TEXT, base TEXT, updated REAL, descriptor_sha256 TEXT);
                 CREATE TABLE worker (id TEXT PRIMARY KEY, state TEXT, step INTEGER,
                     total INTEGER, pid INTEGER, code TEXT, elapsed REAL, commit_sha TEXT, scopes TEXT, updated REAL);
             """)
-            db.execute("INSERT INTO control VALUES (1,'run','starting',?,?)", (base, time.time()))
+            binding = descriptor_digest(descriptor, workers) if descriptor is not None else None
+            db.execute("INSERT INTO control VALUES (1,'run','starting',?,?,?)", (base, time.time(), binding))
             db.executemany("INSERT INTO worker VALUES (?,'pending',0,?,NULL,NULL,0,NULL,?,?)",
                            [(w["id"], len(w["steps"]), json.dumps(scopes_for(w["scopes"])),time.time()) for w in workers])
 
@@ -94,10 +101,11 @@ class RunState:
             return False
 
     def snapshot(self):
-        with self.connect() as db:
+        with self.connect(read_only=True) as db:
             db.execute("BEGIN")
             state = dict(self._control_row(db))
             rows = [dict(r) for r in db.execute("SELECT * FROM worker ORDER BY id")]
+        _validate_runtime(state, rows)
         active = self.active()
         if not active and state["state"] != "finished":
             state["state"] = "recovery_required"
@@ -110,7 +118,6 @@ class RunState:
             state["state"] = "stop_requested"
         for row in rows:
             row["workspace"] = str(self.root / "worktrees" / row["id"])
-            row["scopes"] = json.loads(row["scopes"])
             if row["state"] != "running":
                 row["pid"] = None
             if row["state"] == "unknown":
@@ -131,6 +138,51 @@ class RunState:
             db.execute("UPDATE worker SET state=?,step=?,pid=?,code=?,elapsed=?,commit_sha=?,updated=? WHERE id=? "
                        "AND (state IS NOT ? OR step IS NOT ? OR pid IS NOT ? OR code IS NOT ? OR elapsed IS NOT ? OR commit_sha IS NOT ?)",
                        (state, step, pid, code, elapsed, commit, time.time(), name, state, step, pid, code, elapsed, commit))
+
+
+def _validate_runtime(state, rows):
+    """Reject incomplete lifecycle evidence before deriving user-visible state."""
+    def timestamp(value):
+        return type(value) in (int, float) and math.isfinite(value) and 0 <= value < 253402300799
+
+    invalid = BoardError("RUN_MISMATCH", "Runtime evidence is inconsistent. Inspect preserved work before starting a new run.")
+    binding = state.get("descriptor_sha256")
+    if (state.get("id") != 1 or (binding is not None and (not isinstance(binding, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", binding)))
+            or state.get("state") not in {"starting", "running", "finished", "recovery_required"}
+            or state.get("intent") not in {"run", "pause", "stop"}
+            or not timestamp(state.get("updated"))
+            or not isinstance(state.get("base"), str) or not SHA.fullmatch(state["base"])):
+        raise invalid
+    for row in rows:
+        status = row.get("state")
+        if (not isinstance(row.get("id"), str) or not IDENT.fullmatch(row["id"])
+                or status not in TERMINAL | {"pending", "running", "paused", "waiting_for_peer", "checkpoint"}
+                or type(row.get("step")) is not int or type(row.get("total")) is not int
+                or not 1 <= row["total"] <= 32 or not 0 <= row["step"] <= row["total"]
+                or not timestamp(row.get("updated")) or not timestamp(row.get("elapsed"))
+                or not {"pid", "code", "commit_sha", "scopes"} <= row.keys()
+                or (row["pid"] is not None and (type(row["pid"]) is not int or row["pid"] <= 0))
+                or (row["code"] is not None and (not isinstance(row["code"], str)
+                    or not re.fullmatch(r"[A-Z0-9_-]{1,80}", row["code"])))):
+            raise invalid
+        if state["state"] == "finished" and status not in TERMINAL:
+            raise invalid
+        if (status == "running") != (row["pid"] is not None):
+            raise invalid
+        if status == "scope_checked":
+            if (row["step"] != row["total"] or row["code"] is not None
+                    or not isinstance(row["commit_sha"], str) or not SHA.fullmatch(row["commit_sha"])):
+                raise invalid
+        elif row["commit_sha"] is not None:
+            raise invalid
+        try:
+            scopes = strict_json(row["scopes"])
+            if scopes_for(scopes) != scopes:
+                raise invalid
+            row["scopes"] = scopes
+        except (TypeError, ValueError) as exc:
+            raise invalid from exc
 
 
 def _exited(p):
@@ -185,8 +237,8 @@ def supervise(plan, root, *, allow_provider=False, expect_plan=None):
     state = RunState(root)
     with (root / "supervisor.lock").open("xb") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        save_run(root, manager, plan, preview=preview)
-        state.initialize(plan["workers"], manager.base_sha)
+        descriptor = save_run(root, manager, plan, preview=preview)
+        state.initialize(plan["workers"], manager.base_sha, descriptor=descriptor)
         board = Board(root / "board.sqlite3")
         live, index, totals, tokens, done, workspaces = {}, {}, {}, {}, set(), {}
         checkpoints, cursors = {}, {}

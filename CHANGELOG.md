@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- R1 checks run identity, worker scopes, Git history, board evidence and every recorded check before recommending or creating a review branch. Preserve damaged evidence, report a recovery action and reject hidden index flags in worker worktrees.
+
 ## 0.1.0a2 — engineering preview (2026-11-29)
 
 ### Sector 11

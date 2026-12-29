@@ -26,17 +26,23 @@ Human / CLI
 |---|---|---|
 | planning.py | Pure manifest validation; read-only review of base and pins; fingerprint | Execution permission, successful run |
 | board.py / board.sqlite3 | Allowed scopes, atomic reservations and tokens, ordered event evidence | Filesystem isolation or semantic correctness |
-| supervisor.py / runtime.sqlite3 | Observed worker lifecycle and human intent; process-group supervision | Heartbeat after supervisor loss |
+| supervisor.py / runtime.sqlite3 | Observed worker lifecycle, human intent, process groups and descriptor binding | Heartbeat after supervisor loss |
 | checkpoint.py / per-step SQLite | Immutable snapshot and bounded buffered reports; seal/discard | Truth of agent claims or model compliance |
 | workspaces.py / Git | Worktree identity, immutable commits, audited paths across linear history | Correct behavior or security isolation |
-| contracts.py / run.json | Base, source ref, worker roster, pinned contract/check hashes | Semantic compatibility |
+| contracts.py / run.json | Base, source ref, plan fingerprint, worker roster and pinned contract/check hashes | Semantic compatibility |
 | integration.py / integration-result.json | Recorded pinned check outcomes for candidate commit | Human acceptance, stable product correctness |
-| evidence.py / integration-failure.json | Create-only structured failure evidence | Raw output, acceptance or hostile-user integrity |
+| evidence.py / integration-failure.json | Strict JSON reads and atomic create-only records | Raw output, acceptance or hostile-user integrity |
 | Git review ref | Actual publication of review candidate | Main merge or acceptance |
 | inspection.py | Read-only projection and next action | Freshness beyond recorded evidence |
 | benchmark.py | Scripted outcomes and elapsed time | Model performance or usability |
 
 Git and SQLite are separate authorities, not a distributed atomic transaction. Run metadata and checkpoint stores are accessible to the same OS user. Quiesce workers and serialize administrative operations. No automatic ownership takeover.
+
+## Reconciling durable evidence
+
+A versioned descriptor carries the reviewed fingerprint. Runtime stores a digest covering the descriptor, worker scopes and step counts. Older unversioned runs have no independent binding. They retain the roster, scope, history and pin checks. The read path never creates missing stores. See [reading old and interrupted runs](INTEGRATION.md#reading-old-and-interrupted-runs).
+
+After all workers finish, status checks the observed submissions against Git, the runtime rows and the existing board before advising integration. Both status and publication compare the recorded result to the ordered merge parents, current source, detached checkout and copied check bytes before treating an unpublished candidate as ready for review. These are observations of local state. A digest cannot protect the stores from their owner.
 
 ## Lifecycle and interfaces
 

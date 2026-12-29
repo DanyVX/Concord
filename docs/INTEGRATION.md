@@ -2,7 +2,7 @@
 
 A trusted plan may add "contracts": [{"path":"api.json","version":"v1"}] and "checks": [{"path":"acceptance.py","timeout":30}]. Paths must be regular files in the pinned base, unique and outside worker scopes. The supervisor records their SHA-256 before any worker dispatch. A version change requires a newly approved run; no automatic contract edits. Existing plans without pins can still run workers but cannot integrate.
 
-After both workers are scope_checked, run:
+Once every worker is scope_checked, review the scripts and use these commands.
 ```sh
 python -m concord integrate /path/to/run --approve-checks --json
 python -m concord publish /path/to/run --commit EXACT_TESTED_SHA --approve --json
@@ -22,3 +22,19 @@ Review the exact candidate and checks between commands. Integration verifies act
 
 ## Candidate and check integrity (Sector 06)
 Integration requires the exact detached Git checkout from this repository before and after each successful check and again before publication. Hidden assume-unchanged/skip-worktree index flags and ignored output files are rejected; ordinary dirty/untracked files remain rejected. Checks run with isolated Python and bytecode writes disabled. Each copied regular check script is hash-verified immediately before execution, after successful execution (including previous copies) and before publication. Check scripts must leave the integration checkout pristine; place intentional temporary output outside it and manage it explicitly. No destructive cleanup or automatic retry. These guards detect persistent cooperative drift, not transient same-user tampering, malicious scripts or a cryptographic sandbox.
+
+## Reading old and interrupted runs
+
+A new `run.json` contains a schema version and the reviewed plan fingerprint. Runtime state stores a SHA-256 digest of the canonical descriptor, normalized scopes and step counts. Commands, prompts and credentials stay out of the descriptor. A historical runtime without this digest still uses the original shape checks. Only a two-worker descriptor may omit its roster. A missing database is never initialized as part of verification. An incompatible or contradictory record requires inspection, not an in-place repair.
+
+Before offering publication, status compares the scope-checked workers, active tokens, ordered merge parents, pinned contracts, pass flags, copied scripts, source and detached checkout. A changed workspace, hidden index flags, inconsistent record, or contradictory failure prevents that recommendation. The same checks run again at publication. A matching existing review ref records local publication, even if source has since advanced. It never means human acceptance.
+
+| Observation | Safe response |
+| --- | --- |
+| `recorded_checks_passed` | Inspect the displayed commit and pinned scripts, then explicitly approve that SHA if appropriate. |
+| `attempt_unverified` | Read the failed stage, preserve the directory and both sets of worker changes. A new attempt needs a new run. |
+| `source_changed` or `candidate_changed` | Inspect the original source or worker history and local edits. Review a new plan without resetting preserved work. |
+| `evidence_unavailable`, `RUN_MISMATCH` or `INVALID_EVIDENCE` | Preserve the runtime, board, worktrees, JSON and Git refs together. Do not reconstruct a success record from saved output. |
+| `review_ref_changed` | Inspect the current ref and its history before making any further decision. Concord will not overwrite it. |
+
+These checks detect persistent inconsistencies on a trusted local system. They provide neither authenticated state nor a guarantee against a user who can rewrite all stores.

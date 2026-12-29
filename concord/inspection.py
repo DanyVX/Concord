@@ -7,9 +7,12 @@ from pathlib import Path
 import sqlite3
 
 from .board import BoardError, REPORT_TYPES
+from .contracts import load_run
 from .diagnostics import explain
-from .planning import review_plan  # legacy review_plan import remains supported
-from .workspaces import SHA, _git, _head, _line
+from .evidence import read_evidence
+from .integration import checked_result, context, source_current, verify_review_tree
+from .planning import review_plan as review_plan  # legacy public import
+from .workspaces import SHA, _git, _line
 
 
 def activity(root, after=0, limit=20, *, details=False):
@@ -38,50 +41,62 @@ def activity(root, after=0, limit=20, *, details=False):
                 "details":details,"accepted":False}
 
 
-def integration_view(root, meta):
+def integration_view(root, meta, state):
     target = root / "integration"
     result = root / "integration-result.json"
-    if not result.exists():
+    if not result.exists() and not result.is_symlink():
         failure_path = root/"integration-failure.json"
-        if failure_path.is_file():
+        if failure_path.exists() or failure_path.is_symlink():
             try:
-                failure=json.loads(failure_path.read_text(encoding="utf-8"))
+                failure = read_evidence(failure_path)
                 code=failure["code"]
-                if (failure["base"]!=meta["base"] or not isinstance(code,str) or not re.fullmatch(r"[A-Z0-9_-]{1,80}",code)
+                if (failure.get("accepted") is not False or failure.get("published") is not False
+                        or failure["base"]!=meta["base"] or not isinstance(code,str) or not re.fullmatch(r"[A-Z0-9_-]{1,80}",code)
                         or failure["stage"] not in {"prepare_worktree","merge","candidate_validation","acceptance_check","revalidation","record_evidence"}
                         or failure["check"] not in [None]+[p["path"] for p in meta["checks"]]
                         or (failure["commit"] is not None and not SHA.fullmatch(failure["commit"]))):
                     raise ValueError("invalid failure record")
                 return {"state":"attempt_unverified","commit":failure["commit"],"review_ref":None,"accepted":False,
                         "failure":{"code":code,"stage":failure["stage"],"check":failure["check"],**explain(code)}}
-            except (OSError,ValueError,KeyError,TypeError):
+            except (BoardError, OSError, ValueError, KeyError, TypeError):
                 return {"state":"evidence_unavailable","commit":None,"review_ref":None,"accepted":False}
-        return {"state":"attempt_unverified" if target.exists() else "not_started",
-                "commit":None,"review_ref":None,"accepted":False}
+        if any(p.exists() or p.is_symlink() for p in (target, root / "acceptance")):
+            return {"state": "attempt_unverified", "commit": None, "review_ref": None, "accepted": False}
+        if (state["run"]["state"] != "finished" or state["supervisor_active"]
+                or not meta["contracts"] or not meta["checks"] or not meta["source_ref"]
+                or any(w["state"] != "scope_checked" for w in state["workers"])):
+            return {"state": "not_started", "commit": None, "review_ref": None, "accepted": False}
     try:
-        evidence=json.loads(result.read_text(encoding="utf-8"))
-        sha=evidence["commit"]
-        if not SHA.fullmatch(sha) or evidence["base"]!=meta["base"] or evidence["state"]!="awaiting_approval":
-            raise ValueError("invalid evidence")
-        repo=meta["repository"]
-        ref="refs/heads/concord-review/"+meta["run_id"]
-        existing=_git(repo,"show-ref","--verify","--quiet",ref,allowed=(0,1))
-        published=existing.returncode==0 and _line(repo,"rev-parse","--verify",ref)==sha
-        state="published_for_review" if published else "recorded_checks_passed"
-        if existing.returncode==0 and not published:
-            state="review_ref_changed"
-        elif not published:
-            try:
-                if _head(target)!=sha or _git(target,"status","--porcelain=v1","-z","--untracked-files=all").stdout:
-                    state="candidate_changed"
-                elif _head(repo)!=meta["base"] or _line(repo,"symbolic-ref","HEAD")!=meta["source_ref"]:
-                    state="source_changed"
-            except (BoardError,OSError):
-                state="evidence_unavailable"
-        return {"state":state,"commit":sha,"review_ref":ref if published else None,
-                "recorded_checks":len(evidence["checks"]),"accepted":False}
-    except (OSError,ValueError,KeyError,TypeError,BoardError):
-        return {"state":"evidence_unavailable","commit":None,"review_ref":None,"accepted":False}
+        current, manager, candidates = context(root, state=state)
+        if current != meta:
+            raise BoardError("RUN_MISMATCH", "Run records changed during inspection.")
+        if not result.exists() and not result.is_symlink():
+            source_current(meta, manager.repository)
+            return {"state": "not_started", "commit": None, "review_ref": None, "accepted": False}
+        evidence = checked_result(root, meta, manager, candidates)
+        sha = evidence["commit"]
+        ref = "refs/heads/concord-review/" + meta["run_id"]
+        existing = _git(manager.repository, "show-ref", "--verify", "--quiet", ref, allowed=(0, 1))
+        if existing.returncode == 0:
+            published = _line(manager.repository, "rev-parse", "--verify", ref) == sha
+            phase = "published_for_review" if published else "review_ref_changed"
+        else:
+            published = False
+            source_current(meta, manager.repository)
+            verify_review_tree(root, meta, manager, sha)
+            phase = "recorded_checks_passed"
+        return {"state": phase, "commit": sha, "review_ref": ref if published else None,
+                "recorded_checks": len(evidence["checks"]), "accepted": False}
+    except BoardError as exc:
+        if exc.code in {"SOURCE_MOVED", "SOURCE_DETACHED"}:
+            phase = "source_changed"
+        elif exc.code in {"DIRTY_WORKSPACE", "CANDIDATE_CHANGED", "HIDDEN_INDEX_STATE",
+                          "IGNORED_ARTIFACTS", "CHECK_COPY_CHANGED", "WORKSPACE_CHANGED"}:
+            phase = "candidate_changed"
+        else:
+            phase = "evidence_unavailable"
+        return {"state": phase, "commit": None, "review_ref": None, "accepted": False,
+                "code": exc.code, "diagnostic": explain(exc.code)}
 
 
 def inspect_run(root):
@@ -92,7 +107,7 @@ def inspect_run(root):
     for worker in data["workers"]:
         worker["diagnostic"]=explain(worker["code"])
     try:
-        meta=json.loads((root/"run.json").read_text(encoding="utf-8"))
+        meta = load_run(root, data)
         data["contracts"]=meta["contracts"]
         data["checks"]=meta["checks"]
         if meta.get("handoffs"):
@@ -105,9 +120,12 @@ def inspect_run(root):
                     if edge["to"] == {"worker": worker["id"], "step": worker["step"] + 1}
                     and completed[edge["from"]["worker"]] < edge["from"]["step"]
                 ]
-        data["integration"]=integration_view(root,meta)
-    except (OSError,ValueError,KeyError,TypeError):
-        data.update(contracts=[],checks=[],integration={"state":"evidence_unavailable","accepted":False})
+        data["integration"] = integration_view(root, meta, data)
+    except (BoardError, OSError, ValueError, KeyError, TypeError, sqlite3.Error) as exc:
+        code = exc.code if isinstance(exc, BoardError) else "INVALID_EVIDENCE"
+        data.update(contracts=[], checks=[], integration={
+            "state": "evidence_unavailable", "accepted": False, "code": code, "diagnostic": explain(code),
+        })
     state=data["run"]["state"]
     phase=data["integration"]["state"]
     if state=="recovery_required":
@@ -124,10 +142,14 @@ def inspect_run(root):
         action="Inspect the review branch; merging remains a separate human decision."
     elif phase=="recorded_checks_passed":
         action="Review the exact checked commit and use publish with explicit approval; publication revalidates evidence."
+    elif phase == "not_started" and meta["source_ref"] is None:
+        action = "Integration requires a source branch. Preserve this run and review a new plan from a branch."
     elif phase=="not_started" and data["contracts"] and data["checks"]:
         action="Use integrate --approve-checks after reviewing pinned check scripts."
     elif phase=="not_started":
         action="Scope checks passed, but integration requires a new plan with contract and check pins."
+    elif data["integration"].get("diagnostic"):
+        action = data["integration"]["diagnostic"]["next_action"]
     elif data["integration"].get("failure"):
         action=data["integration"]["failure"]["next_action"]+" Concord performs no automatic retry, cleanup or approval."
     else:

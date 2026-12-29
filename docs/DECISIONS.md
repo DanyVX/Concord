@@ -44,3 +44,11 @@ Use a fixed credential-free Actions workflow instead of an unnecessary web serve
 
 ### D-018 — Finish a tested engineering preview, not a stable release
 Increment to 0.1.0a2 after cumulative audit. Keep verified source, wheel and demos in GitHub Actions; no registry publication, license grant or release tag. No runtime expansion without new evidence. External gates remain explicit and separate from engineering acceptance.
+
+### D-019 — Worker and snapshot bounds
+
+[Milestone 2.1](MILESTONE_2.md) supersedes the two-worker limit in D-008 and the 2,048-event bound in D-011. The scheduler accepts 2–8 workers. At most 8 × 32 × 17 = 4,352 step reports and observations, plus registration, claims and submissions, fit in an 8,192-event frozen inbox. The page size remains 100. These bounds apply to supervised runs, not to arbitrary direct board calls.
+
+### D-020 — One evidence check for review advice and publication
+
+[R1](AUDIT.md#recovery-issue-r1--evidence-integrity-and-operator-trust) reproduced optimistic status and inconsistent results. Status reuses the read-only verification path for completed runs. The cost is extra Git reads when evaluating a candidate. Favor consistent approval advice over a stale cached result. Bind new descriptors to runtime state, keep historical two-worker reads, validate records and verify the actual ordered merge parents. A digest can catch drift across stores. It cannot authenticate a shared OS account. No changes to the reviewed plan fingerprint algorithm, live-provider permissions or source branch.

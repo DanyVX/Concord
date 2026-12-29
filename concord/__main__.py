@@ -53,6 +53,8 @@ def emit(data, as_json):
     print("Integration: " + integration.get("state","unknown"))
     if integration.get("commit"):
         print("  Recorded candidate: " + integration["commit"])
+    if integration.get("diagnostic"):
+        print("  Evidence: " + integration["code"] + " | " + integration["diagnostic"]["reason"])
     if integration.get("failure"):
         failure=integration["failure"]
         print("  Failure: "+failure["code"]+" | "+failure["stage"])

@@ -1,11 +1,12 @@
 """Immutable contract and check pins selected by a trusted supervisor."""
 import hashlib
+import json
 import re
 from pathlib import Path
 
-from .board import BoardError, normalize, overlaps
-from .workspaces import _git
-from .evidence import write_evidence
+from .board import BoardError, MAX_WORKERS, normalize, overlaps, scopes_for
+from .workspaces import SHA, _git, _identifier
+from .evidence import read_evidence, write_evidence
 
 
 def validate_specs(contracts, checks, scopes):
@@ -72,6 +73,68 @@ def save_run(root, manager, plan, *, preview=None):
     if preview is not None:
         if preview["base"] != data["base"] or preview["source_ref"] != data["source_ref"] or preview["contracts"] != data["contracts"] or preview["checks"] != data["checks"]:
             raise BoardError("PLAN_CHANGED", "Source reference or protected inputs changed after review; no workers were started.")
+        data["schema_version"] = 1
+        data["plan_fingerprint"] = preview["fingerprint"]
     path = Path(root) / "run.json"
     write_evidence(path, data)
+    return data
+
+
+def descriptor_digest(data, workers):
+    """Bind the reviewed plan projection to the independent runtime record."""
+    # A historical two-worker descriptor omits the explicit roster.
+    roster = {
+        w["id"]: {"scopes": scopes_for(w["scopes"]),
+                  "total": len(w["steps"]) if "steps" in w else w["total"]}
+        for w in workers
+    }
+    canonical = {**data, "workers": data.get("workers", sorted(roster))}
+    return digest(json.dumps([canonical, roster], sort_keys=True, separators=(",", ":")).encode())
+
+
+def load_run(root, state):
+    """Validate records before using a stored path, identifier or check."""
+    data = read_evidence(Path(root) / "run.json")
+    rows = state["workers"]
+    observed = sorted(w["id"] for w in rows)
+    required = {"repository", "run_id", "source_ref", "base", "contracts", "checks"}
+    optional = {"workers", "handoffs", "schema_version", "plan_fingerprint"}
+    bad = BoardError("RUN_MISMATCH", "Run records are incomplete or inconsistent. Preserve this run and review a new plan.")
+    if not required <= data.keys() <= required | optional:
+        raise bad
+    repo, ref = data["repository"], data["source_ref"]
+    if (not isinstance(repo, str) or not Path(repo).is_absolute() or "\0" in repo
+            or (ref is not None and (not isinstance(ref, str) or not ref.startswith("refs/heads/")
+                                     or any(ord(char) < 33 or ord(char) == 127 for char in ref)))
+            or not isinstance(data["base"], str) or not SHA.fullmatch(data["base"])
+            or data["base"] != state["run"]["base"]):
+        raise bad
+    _identifier(data["run_id"])
+    expected = data.get("workers", observed if len(observed) == 2 else None)
+    if (not isinstance(expected, list) or not 2 <= len(expected) <= MAX_WORKERS
+            or not all(isinstance(name, str) for name in expected)
+            or sorted(expected) != observed or len({w.casefold() for w in observed}) != len(observed)):
+        raise bad
+    if "descriptor_sha256" in state["run"] or "schema_version" in data or "plan_fingerprint" in data:
+        if (type(data.get("schema_version")) is not int or data["schema_version"] != 1
+                or not isinstance(data.get("plan_fingerprint"), str)
+                or not re.fullmatch(r"[0-9a-f]{64}", data["plan_fingerprint"])
+                or state["run"].get("descriptor_sha256") != descriptor_digest(data, rows)):
+            raise bad
+    specs = []
+    for kind in ("contracts", "checks"):
+        if not isinstance(data[kind], list):
+            raise bad
+        plain = []
+        for pin in data[kind]:
+            if (not isinstance(pin, dict) or not isinstance(pin.get("sha256"), str)
+                    or not re.fullmatch(r"[0-9a-f]{64}", pin["sha256"])):
+                raise bad
+            plain.append({k: v for k, v in pin.items() if k != "sha256"})
+        specs.append(plain)
+    validate_specs(*specs, [scope for row in rows for scope in row["scopes"]])
+    if "handoffs" in data:
+        from .planning import compile_handoffs
+        compile_handoffs({"workers": [{"id": row["id"], "steps": range(row["total"])} for row in rows],
+                          "handoffs": data["handoffs"]})
     return data

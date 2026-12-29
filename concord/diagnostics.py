@@ -2,6 +2,11 @@
 import re
 
 MESSAGES = {
+    "INVALID_EVIDENCE": ("The saved evidence is incomplete or inconsistent.", "Preserve the run and inspect its records. Do not publish."),
+    "BOARD_MISSING": ("The coordination board is missing or redirected.", "Keep the remaining files. Never reconstruct ownership from worker reports."),
+    "RUN_MISMATCH": ("The recorded run identities disagree.", "Preserve the records and review a new plan."),
+    "SOURCE_MOVED": ("The source branch changed after planning.", "Review a new plan from the current source commit."),
+    "WORKSPACE_CHANGED": ("A worker branch changed after submission.", "Inspect the preserved history before starting a new run."),
     "LAUNCH_FAILED": ("Worker command could not start.", "Review the command path and runner configuration; start a new reviewed run."),
     "STEP_TIMEOUT": ("Worker exceeded its command time limit.", "Inspect preserved work and adjust the reviewed task or timeout if justified."),
     "STOP_REQUESTED": ("Emergency stop interrupted or prevented execution.", "Inspect preserved files before starting a new run."),

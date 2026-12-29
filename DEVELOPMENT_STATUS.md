@@ -1,5 +1,13 @@
 # Development status
 
+## Recovery candidate · 29 December 2026
+
+[Recovery roadmap](docs/ROADMAP.md#recovery-work-from-the-29-december-2026-assessment) for the cooperative CLI. The records below describe earlier assignments. [#49](https://github.com/DanyVX/Concord/issues/49) governs the separate documentation work. This branch grants no merge, release or automatic takeover.
+
+- Last verified main `b1c6171004393f7c7816cfed8bf6b49ff98c8445` passed [core CI](https://github.com/DanyVX/Concord/actions/runs/48551720089) and local clean runs of 108 tests per Python 3.11 and 3.12 with zero skips.
+- Active R1 addresses contradictory check evidence, changed inputs and unsafe review advice. Verify the exact candidate on both versions and in the draft PR. Next in the [audit](docs/AUDIT.md) is approval and plan parsing.
+- Authenticated providers #11, human validation #15, real comparisons and distribution #18, and owner-managed branch controls remain open.
+
 ## Current target: Concord 0.1.0a2 engineering preview
 
 The credential-free alpha and all revamp Sectors 00–11 are accepted within engineering scope. [Final acceptance in PR #43](https://github.com/DanyVX/Concord/pull/43#issuecomment-7252557998) records the merged revision and verification. Sector 12 is a separate external authenticated live-validation gate, blocked on owner-authorized credentials and billing consent.
