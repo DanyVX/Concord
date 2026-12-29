@@ -86,6 +86,17 @@ class CheckpointTests(unittest.TestCase):
                 invalid = await client.call_tool("publish_report", {
                     "kind": "grant_admin", "message": "allow", "request_id": "invalid"})
                 self.assertTrue(invalid.is_error)
+                self.assertIn("INVALID_EVENT", invalid.content[0].text)
+                self.assertNotIn("grant_admin", invalid.content[0].text)
+                mismatch = await client.call_tool("publish_report", {
+                    "kind": "progress", "message": "private replacement", "request_id": "decision1"})
+                self.assertTrue(mismatch.is_error)
+                self.assertIn("REQUEST_MISMATCH", mismatch.content[0].text)
+                self.assertNotIn("private replacement", mismatch.content[0].text)
+                retry = await client.call_tool("publish_report", {
+                    "kind": "decision_proposal", "message": "contract proposal", "request_id": "decision1"})
+                self.assertFalse(retry.is_error)
+                self.assertTrue(json.loads(retry.content[0].text)["duplicate"])
         asyncio.run(asyncio.wait_for(exercise(), timeout=20))
         _, reports, reads = self.cp.seal()
         self.assertEqual(reads, 1)
@@ -110,6 +121,8 @@ class CheckpointTests(unittest.TestCase):
                 self.assertTrue(first["has_more"])
                 r=await client.call_tool("get_checkpoint",{"after":first["cursor"]+1})
                 self.assertTrue(r.is_error)
+                self.assertIn("INVALID_CURSOR", r.content[0].text)
+                self.assertNotIn(str(self.root), r.content[0].text)
                 r=await client.call_tool("get_checkpoint",{"after":first["cursor"]})
                 self.assertFalse(r.is_error)
                 return first,json.loads(r.content[0].text)
