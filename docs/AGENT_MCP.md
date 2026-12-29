@@ -29,14 +29,16 @@ The actual SDK stdio test launches a separate server process. Cooperative subpro
 ## Live trial (explicitly opt in)
 Use an authorized private Linux execution environment with Git, Python 3.11+, both official CLI binaries, and Concord installed into a virtual environment with the MCP extra. Isolated Python (-I) ignores user-site packages; use the virtual environment interpreter for the supervisor and MCP server. A GitHub Codespace on the reviewed feature branch is an option if a suitable private runner is unavailable; provision secrets in the platform secret store, not chat, manifests, workflow YAML, or Git. The caller must authorize potential API charges and data transmission. The trial runs four model commands with bounded per-command timeouts and no automatic retries; timeout is not a token/cost cap.
 
-Supply CODEX_API_KEY and ANTHROPIC_API_KEY through the trusted environment. Review the exact branch revision and official binaries first. Run:
+### Verify setup without credentials
+
+Use a clean checkout of the reviewed revision. Set `REVIEWED_SHA` to its independently reviewed full commit ID. The setup check requires the two pinned CLI packages and their runtime on PATH. It reads version strings in a fresh directory without passing provider keys to the clients. It never starts a model command.
 ```sh
 python -m venv .venv
 . .venv/bin/activate
 python -m pip install '.[mcp]'
-python -m examples.live_provider_trial --root /tmp/concord-live-trial-new --execute
+python -m examples.live_provider_trial --preflight-only --expect-source "$REVIEWED_SHA"
 ```
-Use the full `--execute` flag only for an authorized trial. The fixed trial builds and binds its own plan after checking consent. Optional --codex-model and --claude-model select documented model identifiers. The runner generates independent inert decision values, runs both providers in parallel, observes tool reads, verifies peer acknowledgements at the next synchronized checkpoint, validates actual scoped file content and commit histories, and asserts source main is unchanged. Only minimal summary evidence is printed. Retain private failure evidence and report the reason; do not rerun automatically.
+The response must include `"executed": false`. For a **separately authorized** attempt, provision short-lived `CODEX_API_KEY` and `ANTHROPIC_API_KEY` through the trusted secret store. Keep `--expect-source` and replace `--preflight-only` with `--execute --root NEW_PRIVATE_DIRECTORY` outside the checkout. Never pass credentials as options. The fixed trial builds and binds its own plan after checking consent. Optional --codex-model and --claude-model select documented model identifiers. The runner generates independent inert decision values, runs both providers in parallel, observes tool reads, verifies peer acknowledgements at the next synchronized checkpoint, validates actual scoped file content and commit histories, and asserts source main is unchanged. Only minimal summary evidence is printed. Retain private failure evidence and report the reason; do not rerun automatically.
 
 **Acceptance:** actual authenticated provider command intervals have [confirmed overlap](LIVE_TRIAL.md#what-the-timing-proves); both peer values are exchanged through MCP and correctly written to their assigned files; both candidates pass scope checks; source repository remains unchanged. Record exact tested revision, CLI versions, model selections, minimal verified summary, costs if available and limitations. The GitHub workflow requires reviewed_sha matching the main dispatch revision; the trial independently verifies committed peer bytes. See LIVE_TRIAL.md. A successful trial is feasibility evidence, not an integration, benchmark or usability claim.
 

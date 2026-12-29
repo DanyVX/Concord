@@ -42,7 +42,12 @@ def checked_versions():
         program = shutil.which(name)
         if not program:
             raise BoardError("PROVIDER_MISSING", f"Install the pinned {name} command before the trial.")
-        if _probe([str(Path(program).absolute()), "--version"]) != expected.encode():
+        try:
+            observed = _probe([str(Path(program).absolute()), "--version"])
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise BoardError("PROVIDER_VERSION_UNAVAILABLE",
+                             f"Cannot run {name} --version. Check PATH, Node and the pinned installation.") from exc
+        if observed != expected.encode():
             raise BoardError("PROVIDER_VERSION_MISMATCH", "Check the client versions against the reviewed trial pins.")
     return VERSIONS.copy()
 

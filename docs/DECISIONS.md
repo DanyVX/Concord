@@ -80,3 +80,7 @@ Use a development version to distinguish the new wheel from the earlier 0.1.0a2 
 ### D-027 — Check durable receipts before relying on them
 
 A maximum event ID alone missed a removed handoff. Combine continuity and checked row counts with the bounded checkpoint history already retained by the supervisor. Validate named inputs using the consumer's sealed copy and verify cursor order across steps. A suppressed control write must roll back its request. An emergency stop can still proceed if the auxiliary history is unavailable. Keep evidence for diagnosis and preserve the cooperative trust boundary. [R7a evidence](AUDIT.md#r7a--complete-event-and-checkpoint-evidence)
+
+### D-028 — Prove setup separately from authenticated execution
+
+Keep local verification free and isolate external version probes from the operator's private environment. Bind the trial to an explicit reviewed checkout and the Python sources used by isolated workers. Refuse stale installs and arbitrary version output. Retain adapter read counts and first-insert cursors locally to distinguish tool use from fallback activity without logging extra message text. Keep older ordinary checkpoints readable. Only the optional live evidence gate requires these new observations. [R7b scope](AUDIT.md#r7b--verify-the-opt-in-trial-before-any-billable-command)

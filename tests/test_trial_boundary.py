@@ -109,6 +109,14 @@ class TrialBoundaryTests(unittest.TestCase):
             self.assertEqual(error.exception.code, "PROVIDER_VERSION_MISMATCH")
             self.assertNotIn("PRIVATE", str(error.exception))
 
+    def test_unrunnable_client_returns_an_actionable_private_setup_error(self):
+        with patch("shutil.which", return_value="/example/fake"), \
+                patch("subprocess.run", side_effect=subprocess.CalledProcessError(127, ["PRIVATE"])), \
+                patch.object(trial, "reviewed_source", return_value="a" * 40):
+            code, result = self.invoke("--expect-source", "a" * 40, "--preflight-only")
+            self.assertEqual((code, result["error"]), (1, "PROVIDER_VERSION_UNAVAILABLE"))
+            self.assertIn("PATH", result["message"])
+
     def test_installed_and_checked_out_code_must_match_reviewed_bytes(self):
         repo = self.scratch / "source"
         init_repo(repo)

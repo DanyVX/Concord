@@ -2,6 +2,8 @@
 
 ## Unreleased · 0.1.0a3.dev0
 
+- R7b adds a credential-free trial preflight. Verify reviewed checkout and installed worker bytes, isolate Git and CLI probes, corroborate adapter use and require a fresh, explicitly approved run on protected main in GitHub.
+
 - R7a refuses review when board history is incomplete or a required handoff disagrees with the sealed input. Detect unsaved control, launch, board and outbox writes. Preserve emergency stop if only the request log fails.
 
 - R6b adds `demo --handoff` and verifies four installed scenarios, including recovery after a failed worker. Update the optional MCP SDK and matching types to 2.4.1, return actionable tool errors and pin GitHub actions to Node 24 versions.
