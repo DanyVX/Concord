@@ -4,10 +4,12 @@ The official SDK handles protocol negotiation and transport. No admin tools,
 identity argument, ownership mutation, shell execution or direct board access.
 """
 import json
+import os
 import sqlite3
 from .arguments import Parser, argument_error
 from .board import BoardError
 from .checkpoint import Checkpoint
+from .providers import CREDENTIAL
 
 
 def make_server(checkpoint):
@@ -18,7 +20,7 @@ def make_server(checkpoint):
         raise BoardError("MCP_MISSING", "Install the optional SDK with python -m pip install '.[mcp]' "
                          "from the matching Concord source directory.") from exc
 
-    cp = Checkpoint(checkpoint)
+    cp = Checkpoint(checkpoint, via_mcp=True)
     server = MCPServer("Concord")
 
     def invoke(operation, *args):
@@ -50,6 +52,9 @@ def make_server(checkpoint):
 
 
 def main():
+    # Some clients forward their own environment to a stdio tool.
+    for key in CREDENTIAL.values():
+        os.environ.pop(key, None)
     parser = Parser(description="Concord worker-bound MCP server (stdio)")
     parser.add_argument("--checkpoint", required=True)
     try:

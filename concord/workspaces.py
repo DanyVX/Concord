@@ -25,6 +25,7 @@ def _identifier(value):
 
 # Avoid maintenance detaching from a supervised Git command. Scope the
 # override to each child process, never the user's repository configuration.
+ENV_KEYS = frozenset({"PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR"})
 GIT_CHILD_ENV = {
     "GIT_TERMINAL_PROMPT": "0",
     "GIT_CONFIG_COUNT": "2",
@@ -49,9 +50,9 @@ def repository_lock(common):
 
 
 def _git(cwd, *args, allowed=(0,), input_data=None):
-    # Ignore inherited repository/index overrides and disable local hooks.
-    # Repository configuration and the local OS account must still be trusted.
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    # Inherit only local command settings. Keep provider keys, repository
+    # overrides and unrelated tokens out of Git and its children.
+    env = {k: v for k, v in os.environ.items() if k in ENV_KEYS}
     env.update(GIT_CHILD_ENV, GIT_NO_REPLACE_OBJECTS="1",
                GIT_OPTIONAL_LOCKS="0", LC_ALL="C")
     try:

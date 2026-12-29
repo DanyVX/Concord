@@ -47,8 +47,9 @@ def _check_events(events, after, end):
 
 
 class Checkpoint:
-    def __init__(self, path):
+    def __init__(self, path, *, via_mcp=False):
         self.path = Path(path).absolute()
+        self.via_mcp = via_mcp
 
     @classmethod
     def create(cls, path, snapshot):
@@ -70,11 +71,11 @@ class Checkpoint:
         with cp.transaction(write=True) as db:
             db.execute("CREATE TABLE meta (id INTEGER PRIMARY KEY CHECK(id=1), "
                        "snapshot TEXT NOT NULL, sealed INTEGER NOT NULL, reads INTEGER NOT NULL, "
-                       "read_cursor INTEGER NOT NULL, format_version INTEGER NOT NULL)")
+                       "read_cursor INTEGER NOT NULL, format_version INTEGER NOT NULL, mcp_reads INTEGER NOT NULL)")
             db.execute("CREATE TABLE inbox (seq INTEGER PRIMARY KEY, event TEXT NOT NULL)")
             db.execute("CREATE TABLE reports (seq INTEGER PRIMARY KEY, request_id TEXT UNIQUE NOT NULL, "
-                       "kind TEXT NOT NULL, message TEXT NOT NULL)")
-            _write(db, "INSERT INTO meta VALUES (1,?,0,0,?,2)", (json.dumps(header), header["after"]))
+                       "kind TEXT NOT NULL, message TEXT NOT NULL, mcp_read_cursor INTEGER)")
+            _write(db, "INSERT INTO meta VALUES (1,?,0,0,?,2,0)", (json.dumps(header), header["after"]))
             inserted = db.executemany("INSERT INTO inbox VALUES (?,?)",
                                       ((e["seq"], json.dumps(e, ensure_ascii=False)) for e in events))
             if inserted.rowcount != len(events):
@@ -132,8 +133,8 @@ class Checkpoint:
         _check_events(events, after, end)
         return events
 
-    def verify_delivery(self, worker, observation, handoffs):
-        """Match the sealed consumer's frozen input to the reports on the board."""
+    @contextmanager
+    def _receipt(self, worker, observation):
         if self.path.parent.is_symlink() or self.path.parent.parent.is_symlink():
             raise _invalid()
         with self.transaction(read_only=True) as db:
@@ -144,9 +145,24 @@ class Checkpoint:
             if (frozen["worker"] != worker or frozen["after"] != observation["snapshot_after"]
                     or frozen["revision"] != observation["snapshot_revision"]
                     or row["read_cursor"] != observation["snapshot_cursor"]
-                    or row["reads"] != observation["read_calls"]
-                    or json.dumps(frozen.get("required_handoffs"), sort_keys=True)
-                    != json.dumps(handoffs, sort_keys=True)):
+                    or row["reads"] != observation["read_calls"]):
+                raise _invalid()
+            yield db, row, frozen
+
+    def verify_delivery(self, worker, observation, handoffs):
+        """Match the sealed consumer's frozen input to the reports on the board."""
+        with self._receipt(worker, observation) as (_, _, frozen):
+            if json.dumps(frozen.get("required_handoffs"), sort_keys=True) != json.dumps(handoffs, sort_keys=True):
+                raise _invalid()
+
+    def verify_mcp_report(self, worker, observation, report):
+        """For the opt-in trial, require one tool report after reading the full page set."""
+        with self._receipt(worker, observation) as (db, row, frozen):
+            if ("mcp_reads" not in row.keys() or type(row["mcp_reads"]) is not int
+                    or not row["mcp_reads"] == row["reads"] > 0 or row["read_cursor"] != frozen["revision"]):
+                raise _invalid()
+            records = db.execute("SELECT kind,message,request_id,mcp_read_cursor FROM reports LIMIT 2").fetchall()
+            if len(records) != 1 or dict(records[0]) != {**report, "mcp_read_cursor": frozen["revision"]}:
                 raise _invalid()
 
     def read(self, after=None):
@@ -160,7 +176,11 @@ class Checkpoint:
                 raise BoardError("INVALID_CURSOR", "Read the preceding frozen page first; use its returned cursor.")
             cursor = min(after + PAGE_SIZE, frozen["revision"])
             events = self._events(db, frozen, after, cursor)
-            _write(db, "UPDATE meta SET reads=reads+1,read_cursor=? WHERE id=1", (max(cursor, row["read_cursor"]),))
+            advanced = max(cursor, row["read_cursor"])
+            if self.via_mcp and "mcp_reads" in row.keys():
+                _write(db, "UPDATE meta SET reads=reads+1,mcp_reads=mcp_reads+1,read_cursor=? WHERE id=1", (advanced,))
+            else:
+                _write(db, "UPDATE meta SET reads=reads+1,read_cursor=? WHERE id=1", (advanced,))
             return {**frozen, "after": after, "cursor": cursor, "events": events,
                     "has_more": cursor < frozen["revision"]}
 
@@ -171,7 +191,7 @@ class Checkpoint:
                 or not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", request_id)):
             raise BoardError("INVALID_EVENT", "Choose a report type, 1–2000 characters, and a stable request ID.")
         with self.transaction(write=True) as db:
-            self._meta(db)
+            row = self._meta(db)
             previous = db.execute("SELECT kind,message FROM reports WHERE request_id=?", (request_id,)).fetchone()
             if previous:
                 if previous["kind"] != kind or previous["message"] != message:
@@ -179,7 +199,12 @@ class Checkpoint:
                 return {"buffered": True, "duplicate": True, "trust": "unverified_agent_report"}
             if db.execute("SELECT COUNT(*) FROM reports").fetchone()[0] >= 16:
                 raise BoardError("REPORT_LIMIT", "At most 16 reports per checkpoint; summarize at the next checkpoint.")
-            _write(db, "INSERT INTO reports(request_id,kind,message) VALUES (?,?,?)", (request_id, kind, message))
+            # Record the first insertion only. A retry cannot upgrade an earlier CLI report.
+            if self.via_mcp and "mcp_reads" in row.keys() and row["mcp_reads"] == row["reads"] > 0:
+                _write(db, "INSERT INTO reports(request_id,kind,message,mcp_read_cursor) VALUES (?,?,?,?)",
+                       (request_id, kind, message, row["read_cursor"]))
+            else:
+                _write(db, "INSERT INTO reports(request_id,kind,message) VALUES (?,?,?)", (request_id, kind, message))
             return {"buffered": True, "duplicate": False, "trust": "unverified_agent_report"}
 
     def discard(self):

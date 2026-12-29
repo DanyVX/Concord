@@ -7,10 +7,8 @@ on:
       - 'pyproject.toml'
       - 'examples/ci_tests.py'
       - 'examples/live_provider_trial.py'
-      - 'concord/arguments.py'
-      - 'concord/providers.py'
-      - 'concord/mcp_server.py'
-      - 'concord/checkpoint.py'
+      - 'concord/**'
+      - 'tests/test_trial_boundary.py'
       - 'tests/test_approval.py'
       - 'tests/test_agent_mcp.py'
   workflow_dispatch:
@@ -59,6 +57,8 @@ jobs:
           claude --help > "$RUNNER_TEMP/claude-help.txt"
           for flag in --sandbox --json --config; do grep -Fq -- "$flag" "$RUNNER_TEMP/codex-help.txt"; done
           for flag in --mcp-config --strict-mcp-config --permission-mode --allowedTools --tools; do grep -Fq -- "$flag" "$RUNNER_TEMP/claude-help.txt"; done
+      - name: Verify the checkout and isolated installation without provider credentials
+        run: python -m examples.live_provider_trial --preflight-only --expect-source "$GITHUB_SHA"
       - name: Run all credential-free acceptance tests
         run: python -m examples.ci_tests
       - name: Confirm a mismatched reviewed revision blocks execution
@@ -73,7 +73,7 @@ jobs:
       - name: Confirm missing credentials block live execution
         run: |
           set +e
-          result="$(env -u CODEX_API_KEY -u ANTHROPIC_API_KEY python -m examples.live_provider_trial --root "$RUNNER_TEMP/must-not-start" --execute 2>&1)"
+          result="$(env -u CODEX_API_KEY -u ANTHROPIC_API_KEY python -m examples.live_provider_trial --root "$RUNNER_TEMP/must-not-start" --expect-source "$GITHUB_SHA" --execute 2>&1)"
           rc=$?
           set -e
           test "$rc" -ne 0
@@ -82,7 +82,12 @@ jobs:
           echo "Credential-free preflight passed: no model command was launched."
 
   live-trial:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.authorize_paid_trial == true
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'DanyVX/Concord' &&
+      github.ref == 'refs/heads/main' && github.ref_protected == true &&
+      github.run_attempt == '1' && inputs.authorize_paid_trial == true &&
+      inputs.reviewed_sha == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: concord-live-trial
@@ -122,6 +127,13 @@ jobs:
           claude --help > "$RUNNER_TEMP/claude-help.txt"
           for flag in --sandbox --json --config; do grep -Fq -- "$flag" "$RUNNER_TEMP/codex-help.txt"; done
           for flag in --mcp-config --strict-mcp-config --permission-mode --allowedTools --tools; do grep -Fq -- "$flag" "$RUNNER_TEMP/claude-help.txt"; done
+      - name: Verify isolated installation and recheck current main after approval
+        env:
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          python -m examples.live_provider_trial --preflight-only --expect-source "$GITHUB_SHA"
+          current="$(git ls-remote --exit-code --heads https://github.com/DanyVX/Concord.git refs/heads/main)"
+          test "${current%%[[:space:]]*}" = "$GITHUB_SHA"
       - name: Execute one authorized disposable live trial
         env:
           CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}

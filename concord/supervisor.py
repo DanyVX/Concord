@@ -12,7 +12,7 @@ import subprocess
 import time
 
 from .board import Board, BoardError, scopes_for
-from .workspaces import GIT_CHILD_ENV, WorkspaceManager, SHA, IDENT, repository_lock
+from .workspaces import ENV_KEYS, GIT_CHILD_ENV, WorkspaceManager, SHA, IDENT, repository_lock
 from .checkpoint import Checkpoint
 from .contracts import descriptor_digest, reviewed_source, save_run
 from .evidence import lock_file, strict_json
@@ -20,7 +20,6 @@ from .providers import preflight, provider_argv, provider_environment
 from .planning import compile_handoffs, validate_plan, review_plan  # legacy validate_plan import remains supported
 
 TERMINAL = {"scope_checked", "failed", "stopped", "timed_out", "recovery_required"}
-ENV_KEYS = {"PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR"}
 
 
 def _runtime_write(cursor, expected=1):

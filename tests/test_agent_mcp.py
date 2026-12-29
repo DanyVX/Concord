@@ -3,6 +3,7 @@ import asyncio
 import copy
 import json
 import os
+import sqlite3
 from pathlib import Path
 import subprocess
 import sys
@@ -19,7 +20,8 @@ from concord.metrics import run_metrics
 from concord.planning import review_plan
 from concord.providers import preflight, provider_argv, provider_environment
 from concord.supervisor import supervise, validate_plan
-from examples.live_provider_trial import assess, plan_for, verify_committed_results
+from examples.live_provider_trial import (assess, plan_for, verify_committed_results,
+                                          verify_mcp_exchanges, verify_trial_run)
 from test_workspaces import init_repo, git
 
 
@@ -66,6 +68,31 @@ class CheckpointTests(unittest.TestCase):
         self.assert_code("REPORT_LIMIT", self.cp.report, "progress", "extra", "extra")
         _, reports, _ = self.cp.seal()
         self.assertEqual(len(reports), 16)
+
+    def test_mixed_or_late_reads_and_retries_cannot_create_an_adapter_receipt(self):
+        for mode in ("mixed", "late", "direct-first", "partial"):
+            with self.subTest(mode=mode):
+                if mode == "partial":
+                    for i in range(110):
+                        self.board.publish("beta", "progress", str(i))
+                cp = Checkpoint.create(self.root / (mode + ".sqlite3"), self.board.checkpoint_snapshot("alpha"))
+                adapter = Checkpoint(cp.path, via_mcp=True)
+                if mode == "mixed":
+                    cp.read()
+                if mode != "late":
+                    adapter.read()
+                original = cp if mode == "direct-first" else adapter
+                original.report("decision_proposal", "choice", "id")
+                if mode == "late":
+                    adapter.read()
+                if mode == "partial":
+                    adapter.read(100)
+                self.assertTrue(adapter.report("decision_proposal", "choice", "id")["duplicate"])
+                page, reports, reads = cp.seal()
+                observation = {"snapshot_after": page["after"], "snapshot_revision": page["revision"],
+                               "snapshot_cursor": page["cursor"], "read_calls": reads}
+                with self.assertRaises(BoardError):
+                    cp.verify_mcp_report("alpha", observation, reports[0])
 
     def test_real_stdio_mcp_roundtrip(self):
         async def exercise():
@@ -298,6 +325,24 @@ class AdapterTests(unittest.TestCase):
             self.assertEqual(git(repo, "rev-parse", "main"), base)
             self.assertEqual(git(repo, "status", "--porcelain"), "")
 
+            # Direct Python reads have no stdio provenance, despite identical messages.
+            with self.assertRaises(BoardError):
+                verify_mcp_exchanges(run, events)
+            board = Board(run / "board.sqlite3", read_only=True)
+            verify_trial_run(board, result, events)
+            for changed in (events[:-2], [e for e in events if e["kind"] != "submission_scope_checked"]):
+                with self.assertRaises(BoardError):
+                    verify_trial_run(board, result, changed)
+            altered = copy.deepcopy(events)
+            final = next(e for e in altered if e["kind"] == "checkpoint_observed" and e["payload"]["checkpoint"] == 2)
+            final["payload"]["provider"] = "claude"
+            with self.assertRaises(BoardError):
+                verify_trial_run(board, result, altered)
+            with self.assertRaises(BoardError):
+                verify_trial_run(board, {**result, "supervisor_active": True}, events)
+            with self.assertRaises(BoardError):
+                verify_trial_run(board, {**result, "run": {**result["run"], "intent": "pause"}}, events)
+
     def test_live_trial_independently_verifies_committed_peer_bytes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
@@ -438,6 +483,17 @@ asyncio.run(receive())
             observed = [e["payload"] for e in events if e["kind"] == "checkpoint_observed"]
             self.assertEqual(len(observed), 4)
             self.assertTrue(all(row["read_calls"] == 1 for row in observed))
+            verify_mcp_exchanges(run, events)
+            with self.assertRaises(BoardError):
+                verify_mcp_exchanges(run, [])
+            changed = copy.deepcopy(events)
+            next(e for e in changed if e["kind"] == "handoff")["payload"]["message"] = "different"
+            with self.assertRaises(BoardError):
+                verify_mcp_exchanges(run, changed)
+            with sqlite3.connect(run / "checkpoints/alpha/1.sqlite3") as db:
+                db.execute("UPDATE reports SET mcp_read_cursor=NULL")
+            with self.assertRaises(BoardError):
+                verify_mcp_exchanges(run, events)
             self.assertEqual(git(repo, "rev-parse", "main"), base)
 
     def run_backlog_exchange(self, partial):
