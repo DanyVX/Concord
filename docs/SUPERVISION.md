@@ -104,3 +104,9 @@ Run python -m unittest discover -s tests -v. Tests execute the CLI in separate p
 
 ## Startup and checkpoint recovery (Sector 04)
 The run descriptor is written atomically without overwrite; runtime schema and initial rows commit together. If state is missing/incomplete while a supervisor lock is active, RUN_INITIALIZING asks the user to retry. If initialization did not finish and the supervisor is gone, RUN_INCOMPLETE directs the user to preserve the directory and start a newly reviewed run. Initialized state with lost supervisor remains recovery_required. No recorded PID is signaled, no directory removed, no automatic resume or takeover. Frozen checkpoint reads are pageable; synchronized partial reads are failed with CHECKPOINT_UNREAD_PAGES and sealed private reports. See AGENT_MCP.md.
+
+## When an acknowledgment is missing
+
+A saved control request and an observed worker state are different facts. For `CONTROL_FAILED`, inspect `status` and check running processes. A failed stop request does **not** confirm termination. If only the request history fails, the supervisor still attempts to save stop and reports unavailable counts. If recording a launch or worker transition fails, dispatch aborts, the supervisor attempts to stop remaining process groups and the run needs recovery. A command may already have started. Never use a stored PID as authority to signal a process.
+
+`BOARD_WRITE_FAILED` means an operation was incomplete. Board operations are transactional. A dependent worker requires a committed report. Preserve the original databases and worktrees and inspect the [checkpoint evidence](INTEGRATION.md#checkpoint-evidence-before-review) before planning any new run.

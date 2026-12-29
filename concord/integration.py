@@ -11,6 +11,8 @@ import sys
 import time
 
 from .board import Board, BoardError
+from .checkpoint import Checkpoint
+from .planning import compile_handoffs
 from .contracts import blob, digest, load_run, verify_pins
 from .evidence import lock_file, read_evidence, write_evidence
 from .workspaces import (GIT_CHILD_ENV, WorkspaceManager, Workspace, SHA, _git,
@@ -83,6 +85,15 @@ def context(root, *, state=None):
             raise BoardError("DIFF_MISMATCH", "Actual history differs from recorded scope-check evidence.")
         verify_pins(ws.path, sha, meta["contracts"] + meta["checks"])
         candidates.append({"worker": row["id"], "sha": sha, "event_id": evidence["event_id"]})
+    dependencies = compile_handoffs({
+        "workers": [{"id": row["id"], "steps": range(row["total"])} for row in state["workers"]],
+        "handoffs": meta.get("handoffs", []),
+    })
+    try:
+        for worker, number, receipt, required in board.delivery_evidence(state["workers"], dependencies):
+            Checkpoint(root / "checkpoints" / worker / f"{number}.sqlite3").verify_delivery(worker, receipt, required)
+    except (sqlite3.DatabaseError, OSError, IndexError, KeyError) as exc:
+        raise BoardError("INVALID_EVIDENCE", "Cannot verify checkpoint records. Preserve the run for inspection.") from exc
     return meta, manager, candidates
 
 

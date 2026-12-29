@@ -23,6 +23,11 @@ TERMINAL = {"scope_checked", "failed", "stopped", "timed_out", "recovery_require
 ENV_KEYS = {"PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR"}
 
 
+def _runtime_write(cursor, expected=1):
+    if cursor.rowcount != expected:
+        raise BoardError("RUNTIME_WRITE_FAILED", "Run state was not saved. Inspect preserved work and active commands.")
+
+
 class RunState:
     """Separate durable control/status DB; one writer supervisor, many CLI clients."""
     def __init__(self, root):
@@ -78,10 +83,12 @@ class RunState:
             """)
             binding = descriptor_digest(descriptor, workers) if descriptor is not None else None
             started = time.time()
-            db.execute("INSERT INTO control VALUES (1,'run','starting',?,?,?,?,NULL,0,0,0)",
-                       (base, started, binding, started))
-            db.executemany("INSERT INTO worker VALUES (?,'pending',0,?,NULL,NULL,0,NULL,?,?,NULL)",
-                           [(w["id"], len(w["steps"]), json.dumps(scopes_for(w["scopes"])),time.time()) for w in workers])
+            _runtime_write(db.execute("INSERT INTO control VALUES (1,'run','starting',?,?,?,?,NULL,0,0,0)",
+                                      (base, started, binding, started)))
+            entries = [(w["id"], len(w["steps"]), json.dumps(scopes_for(w["scopes"])), started) for w in workers]
+            _runtime_write(db.executemany(
+                "INSERT INTO worker VALUES (?,'pending',0,?,NULL,NULL,0,NULL,?,?,NULL)", entries
+            ), len(entries))
 
     def _begin_control(self, db):
         db.execute("BEGIN IMMEDIATE")
@@ -108,6 +115,8 @@ class RunState:
                     inserted = db.execute("INSERT INTO control_request VALUES (?,?,?)", (count, action, now))
                     if inserted.rowcount != 1:
                         raise sqlite3.IntegrityError("Control was not recorded")
+                    if db.execute("UPDATE control SET request_count=? WHERE id=1", (count,)).rowcount != 1:
+                        raise sqlite3.IntegrityError("Control was not counted")
                 except sqlite3.DatabaseError as exc:
                     if intent != "stop":
                         raise BoardError("CONTROL_FAILED", "Control could not be recorded. Check status and preserve the run.") from exc
@@ -116,9 +125,10 @@ class RunState:
                         # lock. Recheck the live supervisor before writing.
                         self._begin_control(db)
                         now = time.time()
-                    count = None
-                db.execute("UPDATE control SET request_count=? WHERE id=1", (count,))
-            db.execute("UPDATE control SET intent=?,updated=? WHERE id=1", (intent, now))
+                    # The mismatched log, count or intent makes metrics unavailable.
+                    # No further bookkeeping write should veto emergency stop.
+            if db.execute("UPDATE control SET intent=?,updated=? WHERE id=1", (intent, now)).rowcount != 1:
+                raise BoardError("CONTROL_FAILED", "Request not saved. Check status and confirm active commands.")
 
     def active(self):
         try:
@@ -176,21 +186,32 @@ class RunState:
 
     @staticmethod
     def launched(db, provider):
-        db.execute("UPDATE control SET launches=launches+1, provider_launches=provider_launches+? WHERE id=1",
-                   (int(provider is not None),))
+        _runtime_write(db.execute(
+            "UPDATE control SET launches=launches+1, provider_launches=provider_launches+? WHERE id=1",
+            (int(provider is not None),),
+        ))
 
     def run_state(self, state, *, duration=None):
         with self.connect() as db:
-            db.execute("UPDATE control SET state=?,updated=?,duration=? WHERE id=1", (state, time.time(), duration))
+            _runtime_write(db.execute("UPDATE control SET state=?,updated=?,duration=? WHERE id=1",
+                                      (state, time.time(), duration)))
 
     def worker(self, name, state, step, *, pid=None, code=None, elapsed=0, commit=None, handoff_failure=None):
         details = json.dumps(handoff_failure) if handoff_failure is not None else None
         values = (state, step, pid, code, elapsed, commit, details)
         with self.connect() as db:
-            db.execute("UPDATE worker SET state=?,step=?,pid=?,code=?,elapsed=?,commit_sha=?,handoff_failure=?,updated=? WHERE id=? "
-                       "AND (state IS NOT ? OR step IS NOT ? OR pid IS NOT ? OR code IS NOT ? OR elapsed IS NOT ? "
-                       "OR commit_sha IS NOT ? OR handoff_failure IS NOT ?)",
-                       (*values, time.time(), name, *values))
+            changed = db.execute(
+                "UPDATE worker SET state=?,step=?,pid=?,code=?,elapsed=?,commit_sha=?,handoff_failure=?,updated=? "
+                "WHERE id=? AND (state IS NOT ? OR step IS NOT ? OR pid IS NOT ? OR code IS NOT ? OR elapsed IS NOT ? "
+                "OR commit_sha IS NOT ? OR handoff_failure IS NOT ?)", (*values, time.time(), name, *values)
+            )
+            if not changed.rowcount:
+                saved = db.execute(
+                    "SELECT state,step,pid,code,elapsed,commit_sha,handoff_failure FROM worker WHERE id=?", (name,)
+                ).fetchone()
+                if saved is not None and tuple(saved) == values:
+                    return
+            _runtime_write(changed)
 
 
 def _validate_runtime(state, rows):

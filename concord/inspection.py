@@ -5,10 +5,10 @@ import re
 from pathlib import Path
 import sqlite3
 
-from .board import BoardError, REPORT_TYPES
+from .board import BoardError, REPORT_TYPES, board_revision, event_payload
 from .contracts import load_run
 from .diagnostics import explain
-from .evidence import read_evidence, strict_json
+from .evidence import read_evidence
 from .integration import checked_result, context, source_current, verify_review_tree
 from .planning import review_plan as review_plan  # legacy public import
 from .workspaces import IDENT, SHA, _git, _line
@@ -23,7 +23,7 @@ def activity(root, after=0, limit=20, *, details=False):
     with closing(sqlite3.connect(path.as_uri()+"?mode=ro", uri=True, timeout=5)) as db:
         db.row_factory = sqlite3.Row
         db.execute("BEGIN")
-        revision = db.execute("SELECT COALESCE(MAX(seq),0) FROM events").fetchone()[0]
+        revision = board_revision(db)
         if after > revision:
             raise BoardError("INVALID_CURSOR", "Cursor exceeds the board revision. Refresh from zero.")
         columns = "seq, worker, kind, recorded_at" + (", payload" if details else "")
@@ -38,12 +38,7 @@ def activity(root, after=0, limit=20, *, details=False):
                 raise BoardError("INVALID_EVIDENCE", "Board event metadata is inconsistent. Preserve the run for inspection.")
             entry["trust"] = "unverified_agent_report" if entry["kind"] in REPORT_TYPES else "recorded_board_event"
             if details:
-                try:
-                    entry["payload"] = strict_json(entry["payload"])
-                    if not isinstance(entry["payload"], dict):
-                        raise ValueError("Expected event payload")
-                except (TypeError, ValueError) as exc:
-                    raise BoardError("INVALID_EVIDENCE", "Cannot read this board event. Preserve the run for inspection.") from exc
+                entry["payload"] = event_payload(entry["payload"])
             events.append(entry)
         cursor=events[-1]["seq"] if events else after
         return {"events":events,"cursor":cursor,"revision":revision,"has_more":cursor<revision,

@@ -76,3 +76,7 @@ Validate up to 1,000 single-parent commits before feeding groups of 32 to Git. R
 ### D-026 — Identify the local build and exercise the installed interface
 
 Use a development version to distinguish the new wheel from the earlier 0.1.0a2 artifact. Keep real client dependencies optional. Pin the MCP SDK and corresponding types at 2.4.1 to move beyond the advisories on 2.0.0, and expose safe, actionable checkpoint errors through the SDK's supported tool error. Upgrade the workflow action pins to Node 24 revisions. Exercise consent, real worktrees, a named dependency, a failed command and recovery through the installed CLI. [R6b scope](AUDIT.md#recovery-issue-r6b--installable-local-preview)
+
+### D-027 — Check durable receipts before relying on them
+
+A maximum event ID alone missed a removed handoff. Combine continuity and checked row counts with the bounded checkpoint history already retained by the supervisor. Validate named inputs using the consumer's sealed copy and verify cursor order across steps. A suppressed control write must roll back its request. An emergency stop can still proceed if the auxiliary history is unavailable. Keep evidence for diagnosis and preserve the cooperative trust boundary. [R7a evidence](AUDIT.md#r7a--complete-event-and-checkpoint-evidence)

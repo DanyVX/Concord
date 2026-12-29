@@ -8,14 +8,17 @@ import sqlite3
 import sys
 
 from .arguments import Parser
-from .board import BoardError, REPORT_TYPES, MAX_CHECKPOINT_EVENTS
+from .board import BoardError, MAX_CHECKPOINT_EVENTS, PAGE_SIZE, REPORT_TYPES, valid_receipt
 from .evidence import strict_json
-
-PAGE_SIZE = 100
 
 
 def _invalid():
     return BoardError("INVALID_CHECKPOINT", "Frozen checkpoint data is inconsistent. Preserve it and inspect the run.")
+
+
+def _write(db, statement, params=()):
+    if db.execute(statement, params).rowcount != 1:
+        raise _invalid()
 
 
 def _decode(text):
@@ -71,16 +74,19 @@ class Checkpoint:
             db.execute("CREATE TABLE inbox (seq INTEGER PRIMARY KEY, event TEXT NOT NULL)")
             db.execute("CREATE TABLE reports (seq INTEGER PRIMARY KEY, request_id TEXT UNIQUE NOT NULL, "
                        "kind TEXT NOT NULL, message TEXT NOT NULL)")
-            db.execute("INSERT INTO meta VALUES (1,?,0,0,?,2)", (json.dumps(header), header["after"]))
-            db.executemany("INSERT INTO inbox VALUES (?,?)",
-                           ((event["seq"], json.dumps(event, ensure_ascii=False)) for event in events))
+            _write(db, "INSERT INTO meta VALUES (1,?,0,0,?,2)", (json.dumps(header), header["after"]))
+            inserted = db.executemany("INSERT INTO inbox VALUES (?,?)",
+                                      ((e["seq"], json.dumps(e, ensure_ascii=False)) for e in events))
+            if inserted.rowcount != len(events):
+                raise _invalid()
         return cp
 
     @contextmanager
-    def transaction(self, write=False):
+    def transaction(self, write=False, *, read_only=False):
         if self.path.is_symlink() or not self.path.is_file():
             raise BoardError("CHECKPOINT_MISSING", "No checkpoint is available. Ask the supervisor to start a new step.")
-        db = sqlite3.connect(self.path.as_uri() + "?mode=rw", uri=True, timeout=5, isolation_level=None)
+        mode = "ro" if read_only else "rw"
+        db = sqlite3.connect(self.path.as_uri() + "?mode=" + mode, uri=True, timeout=5, isolation_level=None)
         db.row_factory = sqlite3.Row
         try:
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
@@ -107,9 +113,7 @@ class Checkpoint:
         _check_header(frozen)
         start, end = frozen["after"], frozen["revision"]
         reads, cursor = row["reads"], row["read_cursor"]
-        if (type(reads) is not int or not 0 <= reads < 2**63 - 1 or type(cursor) is not int
-                or not start <= cursor <= min(end, start + reads * PAGE_SIZE)
-                or (reads and cursor < min(end, start + PAGE_SIZE))):
+        if not valid_receipt(start, cursor, end, reads):
             raise _invalid()
         # Earlier checkpoints stored all events in the header. Keep their
         # cursor and retry behavior without migrating a live command.
@@ -128,6 +132,23 @@ class Checkpoint:
         _check_events(events, after, end)
         return events
 
+    def verify_delivery(self, worker, observation, handoffs):
+        """Match the sealed consumer's frozen input to the reports on the board."""
+        if self.path.parent.is_symlink() or self.path.parent.parent.is_symlink():
+            raise _invalid()
+        with self.transaction(read_only=True) as db:
+            row = db.execute("SELECT * FROM meta WHERE id=1").fetchone()
+            if row is None or row["sealed"] != 1:
+                raise _invalid()
+            frozen = self._snapshot(row)
+            if (frozen["worker"] != worker or frozen["after"] != observation["snapshot_after"]
+                    or frozen["revision"] != observation["snapshot_revision"]
+                    or row["read_cursor"] != observation["snapshot_cursor"]
+                    or row["reads"] != observation["read_calls"]
+                    or json.dumps(frozen.get("required_handoffs"), sort_keys=True)
+                    != json.dumps(handoffs, sort_keys=True)):
+                raise _invalid()
+
     def read(self, after=None):
         """Page within the fixed snapshot; never skip unread events or fetch live data."""
         with self.transaction(write=True) as db:
@@ -139,7 +160,7 @@ class Checkpoint:
                 raise BoardError("INVALID_CURSOR", "Read the preceding frozen page first; use its returned cursor.")
             cursor = min(after + PAGE_SIZE, frozen["revision"])
             events = self._events(db, frozen, after, cursor)
-            db.execute("UPDATE meta SET reads=reads+1,read_cursor=? WHERE id=1", (max(cursor, row["read_cursor"]),))
+            _write(db, "UPDATE meta SET reads=reads+1,read_cursor=? WHERE id=1", (max(cursor, row["read_cursor"]),))
             return {**frozen, "after": after, "cursor": cursor, "events": events,
                     "has_more": cursor < frozen["revision"]}
 
@@ -158,13 +179,13 @@ class Checkpoint:
                 return {"buffered": True, "duplicate": True, "trust": "unverified_agent_report"}
             if db.execute("SELECT COUNT(*) FROM reports").fetchone()[0] >= 16:
                 raise BoardError("REPORT_LIMIT", "At most 16 reports per checkpoint; summarize at the next checkpoint.")
-            db.execute("INSERT INTO reports(request_id,kind,message) VALUES (?,?,?)", (request_id, kind, message))
+            _write(db, "INSERT INTO reports(request_id,kind,message) VALUES (?,?,?)", (request_id, kind, message))
             return {"buffered": True, "duplicate": False, "trust": "unverified_agent_report"}
 
     def discard(self):
         """Close a failed checkpoint without publishing or deleting its evidence."""
         with self.transaction(write=True) as db:
-            db.execute("UPDATE meta SET sealed=1 WHERE id=1")
+            _write(db, "UPDATE meta SET sealed=1 WHERE id=1")
 
     def seal(self, *, include_events=True):
         """Freeze the outbox. The supervisor needs delivery metadata only."""
@@ -185,7 +206,7 @@ class Checkpoint:
             else:
                 observed.pop("events", None)
             reports = [dict(r) for r in db.execute("SELECT kind,message,request_id FROM reports ORDER BY seq")]
-            db.execute("UPDATE meta SET sealed=1 WHERE id=1")
+            _write(db, "UPDATE meta SET sealed=1 WHERE id=1")
             return observed, reports, row["reads"]
 
 

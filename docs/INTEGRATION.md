@@ -38,3 +38,9 @@ Before offering publication, status compares the scope-checked workers, active t
 | `review_ref_changed` | Inspect the current ref and its history before making any further decision. Concord will not overwrite it. |
 
 These checks detect persistent inconsistencies on a trusted local system. They provide neither authenticated state nor a guarantee against a user who can rewrite all stores.
+
+## Checkpoint evidence before review
+
+On a finished run the supervisor's recorded steps, board receipts and observed checkpoints must agree. The board event sequence must be continuous through its recorded high-water mark. Each step starts at the worker's prior cursor and a read must be possible within the reported page count. A declared predecessor must have committed by the frozen revision. For a named handoff, the adjacent report, worker, step, ID, message and trust label must match the consumer's sealed input. This checks delivery. It cannot establish that the worker understood that input or used it correctly.
+
+Integration, review advice and publication repeat these checks. If status reports `evidence_unavailable`, preserve the full run, checkpoints, worktrees and Git refs. Inspect the reported code. Do not fill in missing events or recreate a missing database. After recovery, use a fresh reviewed run for new work. Older runs still need the original records required for verification. Someone who can rewrite every local record can bypass these consistency checks.

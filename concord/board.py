@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS events (
     recorded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 """
+PAGE_SIZE = 100
 MAX_WORKERS = 8
 MAX_CHECKPOINT_EVENTS = 8192
 REPORT_TYPES = frozenset({"plan", "progress", "decision_proposal", "blocker", "handoff"})
@@ -42,6 +43,44 @@ class BoardError(Exception):
     def __init__(self, code, message):
         self.code = code
         super().__init__(message)
+
+
+def _required_write(cursor, count=1):
+    if cursor.rowcount != count:
+        raise BoardError("BOARD_WRITE_FAILED", "The board did not record the complete operation. Inspect preserved work.")
+    return cursor.lastrowid
+
+
+def board_revision(db):
+    """The append-only events table starts at one. A rollback reuses its uncommitted IDs."""
+    count, first, last, issued = db.execute(
+        "SELECT (SELECT count(*) FROM events), (SELECT min(seq) FROM events), "
+        "(SELECT max(seq) FROM events), (SELECT seq FROM sqlite_sequence WHERE name='events')"
+    ).fetchone()
+    if count == 0 and issued is None:
+        return 0
+    if type(issued) is not int or first != 1 or count != last or issued != last:
+        raise BoardError("INVALID_EVIDENCE", "Board history is incomplete. Preserve the run and inspect its records.")
+    return last
+
+
+def valid_receipt(start, cursor, revision, reads):
+    """Overlapping retries are allowed. A cursor cannot advance without a page read."""
+    return (all(type(value) is int for value in (start, cursor, revision, reads))
+            and 0 <= reads < 2**63 - 1 and 0 <= start <= revision < 2**63
+            and revision - start <= MAX_CHECKPOINT_EVENTS
+            and start <= cursor <= min(revision, start + reads * PAGE_SIZE)
+            and (not reads or cursor >= min(revision, start + PAGE_SIZE)))
+
+
+def event_payload(raw):
+    try:
+        value = strict_json(raw)
+        if not isinstance(value, dict):
+            raise ValueError("Expected an object")
+        return value
+    except (TypeError, ValueError) as exc:
+        raise BoardError("INVALID_EVIDENCE", "Cannot read this board event. Preserve the run for inspection.") from exc
 
 
 def normalize(scope):
@@ -81,19 +120,21 @@ class Board:
     def __init__(self, path, *, read_only=False):
         self.read_only = read_only
         self.path = Path(path)
-        if read_only and (self.path.is_symlink() or not self.path.is_file()):
+        if self.path.is_symlink() or (read_only and not self.path.is_file()):
             raise BoardError("BOARD_MISSING", "Cannot verify the existing board. Preserve the run for inspection.")
         self.path = self.path.resolve()
         if read_only:
             return
-        with self._connection() as db:
+        with self._connection(create=True) as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript(SCHEMA)
 
     @contextmanager
-    def _connection(self):
-        location = self.path.as_uri() + "?mode=ro" if self.read_only else self.path
-        db = sqlite3.connect(location, uri=self.read_only, timeout=5, isolation_level=None)
+    def _connection(self, *, create=False):
+        if self.path.is_symlink() or (not create and not self.path.is_file()):
+            raise BoardError("BOARD_MISSING", "Cannot verify the existing board. Preserve the run for inspection.")
+        mode = "ro" if self.read_only else ("rwc" if create else "rw")
+        db = sqlite3.connect(self.path.as_uri() + "?mode=" + mode, uri=True, timeout=5, isolation_level=None)
         db.row_factory = sqlite3.Row
         try:
             db.execute("PRAGMA foreign_keys=ON")
@@ -128,10 +169,10 @@ class Board:
 
     @staticmethod
     def _event(db, worker, kind, payload):
-        return db.execute(
+        return _required_write(db.execute(
             "INSERT INTO events(worker, kind, payload) VALUES (?, ?, ?)",
             (worker, kind, json.dumps(payload, ensure_ascii=True)),
-        ).lastrowid
+        ))
 
     def register(self, worker, scopes):
         """Supervisor-only: immutable allowed scopes for a new worker."""
@@ -141,8 +182,8 @@ class Board:
         with self._transaction(write=True) as db:
             if db.execute("SELECT 1 FROM workers WHERE id=?", (worker,)).fetchone():
                 raise BoardError("WORKER_EXISTS", "Worker already registered; existing permissions are unchanged.")
-            db.execute("INSERT INTO workers VALUES (?)", (worker,))
-            db.executemany("INSERT INTO allowed VALUES (?, ?)", [(worker, p) for p in paths])
+            _required_write(db.execute("INSERT INTO workers VALUES (?)", (worker,)))
+            _required_write(db.executemany("INSERT INTO allowed VALUES (?, ?)", [(worker, p) for p in paths]), len(paths))
             self._event(db, worker, "registered", {"scopes": paths})
 
     def claim(self, worker, scopes):
@@ -163,9 +204,9 @@ class Board:
                         raise BoardError("CLAIM_CONFLICT", f"{path} overlaps {row['scope']} held by {row['worker']}. Wait or choose another scope.")
             grants = []
             for path in paths:
-                token = db.execute(
+                token = _required_write(db.execute(
                     "INSERT INTO reservations(worker, scope) VALUES (?, ?)", (worker, path)
-                ).lastrowid
+                ))
                 grants.append({"scope": path, "token": token})
             self._event(db, worker, "claimed", {"grants": grants})
             return grants
@@ -185,7 +226,7 @@ class Board:
                 ).fetchone()
                 if not row or not row["active"] or row["worker"] != worker:
                     raise BoardError("STALE_FENCE", "Reservation is no longer held by this worker. Refresh status; no changes made.")
-            db.executemany("UPDATE reservations SET active=0 WHERE token=?", [(t,) for t in tokens])
+            _required_write(db.executemany("UPDATE reservations SET active=0 WHERE token=?", [(t,) for t in tokens]), len(tokens))
             self._event(db, worker, "released", {"tokens": tokens})
 
     def publish(self, worker, kind, message):
@@ -203,11 +244,11 @@ class Board:
         if type(after) is not int or not 0 <= after <= 2**63 - 1 or type(limit) is not int or not 1 <= limit <= 100:
             raise BoardError("INVALID_CURSOR", "Use a nonnegative cursor and a limit of 1 to 100.")
         with self._transaction() as db:
-            revision = db.execute("SELECT COALESCE(MAX(seq), 0) FROM events").fetchone()[0]
+            revision = board_revision(db)
             if after > revision:
                 raise BoardError("INVALID_CURSOR", "Cursor exceeds board revision. Refresh from zero.")
             rows = list(db.execute("SELECT * FROM events WHERE seq>? ORDER BY seq LIMIT ?", (after, limit)))
-            events = [{**dict(r), "payload": json.loads(r["payload"])} for r in rows]
+            events = [{**dict(r), "payload": event_payload(r["payload"])} for r in rows]
             cursor = events[-1]["seq"] if events else after
             return {"events": events, "cursor": cursor, "revision": revision, "has_more": cursor < revision}
 
@@ -215,7 +256,7 @@ class Board:
         """Observed reservations only; not an estimate of worker progress."""
         with self._transaction() as db:
             return {
-                "revision": db.execute("SELECT COALESCE(MAX(seq),0) FROM events").fetchone()[0],
+                "revision": board_revision(db),
                 "workers": [r[0] for r in db.execute("SELECT id FROM workers ORDER BY id")],
                 "reservations": [dict(r) for r in db.execute(
                     "SELECT token, worker, scope FROM reservations WHERE active=1 ORDER BY token"
@@ -266,11 +307,11 @@ class Board:
             raise BoardError("INVALID_CURSOR", "Use a nonnegative checkpoint cursor.")
         with self._transaction() as db:
             self._worker(db, worker)
-            revision = db.execute("SELECT COALESCE(MAX(seq),0) FROM events").fetchone()[0]
+            revision = board_revision(db)
             if after > revision:
                 raise BoardError("INVALID_CURSOR", "Cursor exceeds the board revision.")
             rows = db.execute("SELECT * FROM events WHERE seq>? ORDER BY seq LIMIT ?", (after, MAX_CHECKPOINT_EVENTS))
-            events = [{**dict(r), "payload": json.loads(r["payload"])} for r in rows]
+            events = [{**dict(r), "payload": event_payload(r["payload"])} for r in rows]
             cursor = events[-1]["seq"] if events else after
             if cursor < revision:
                 raise BoardError("CHECKPOINT_BACKLOG_LIMIT", "Frozen inbox exceeds the supported backlog. Inspect the board; no events were skipped.")
@@ -315,10 +356,10 @@ class Board:
             if db.execute("SELECT 1 FROM committed_checkpoints WHERE worker=? AND number=?",
                           (worker, number)).fetchone():
                 raise BoardError("CHECKPOINT_EXISTS", "Checkpoint already committed; no duplicate reports were added.")
-            revision = db.execute("SELECT COALESCE(MAX(seq),0) FROM events").fetchone()[0]
+            revision = board_revision(db)
             if snapshot["revision"] > revision:
                 raise BoardError("INVALID_CHECKPOINT", "Snapshot revision exceeds current board.")
-            db.execute("INSERT INTO committed_checkpoints VALUES (?,?)", (worker, number))
+            _required_write(db.execute("INSERT INTO committed_checkpoints VALUES (?,?)", (worker, number)))
             for report in reports:
                 self._event(db, worker, report["kind"], {
                     "message": report["message"], "request_id": report["request_id"],
@@ -331,6 +372,73 @@ class Board:
                 "timing": timing, "provider": provider,
                 "trust": "observed_checkpoint", "accepted": False,
             })
+
+    def delivery_evidence(self, workers, dependencies):
+        """Reconcile a finished run's bounded checkpoint history in one read transaction."""
+        expected = {(w["id"], i) for w in workers for i in range(w["total"])}
+        invalid = BoardError("INVALID_EVIDENCE", "Incomplete checkpoint evidence. Preserve the run for inspection.")
+        with self._transaction() as db:
+            board_revision(db)
+            receipts = db.execute("SELECT worker,number FROM committed_checkpoints LIMIT ?", (len(expected) + 1,))
+            if {(name, number) for name, number in receipts} != expected:
+                raise invalid
+            observations, messages = {}, {}
+            rows = db.execute("SELECT seq,worker,payload FROM events WHERE kind='checkpoint_observed' ORDER BY seq")
+            for seq, name, raw in rows:
+                item = event_payload(raw)
+                number, count = item.get("checkpoint"), item.get("reports")
+                revision = item.get("snapshot_revision")
+                if (type(number) is not int or (name, number) not in expected or (name, number) in observations
+                        or item.get("trust") != "observed_checkpoint" or item.get("accepted") is not False
+                        or type(count) is not int or not 0 <= count <= 16
+                        or not valid_receipt(item.get("snapshot_after"), item.get("snapshot_cursor"),
+                                             revision, item.get("read_calls"))
+                        or revision >= seq - count):
+                    raise invalid
+                prior = observations.get((name, number - 1))
+                if number and (prior is None or prior[0] > revision):
+                    raise invalid
+                if item["snapshot_after"] != (prior[1]["snapshot_cursor"] if prior else 0):
+                    raise invalid
+                observations[name, number] = (seq, item)
+                if count:
+                    self._review_reports(db, seq, count, name, number, messages, invalid)
+            if observations.keys() != expected:
+                raise invalid
+            deliveries = []
+            for (worker, step), needs in dependencies.items():
+                _, target = observations[worker, step - 1]
+                required = []
+                for name, source_step, request in needs:
+                    if observations[name, source_step - 1][0] > target["snapshot_revision"]:
+                        raise invalid
+                    if request is not None:
+                        message = messages.get((name, source_step - 1, request))
+                        if message is None:
+                            raise invalid
+                        required.append({"worker": name, "step": source_step, "report_id": request,
+                                         "message": message, "trust": "unverified_agent_report"})
+                if required:
+                    deliveries.append((worker, step - 1, target, required))
+            return deliveries
+
+    @staticmethod
+    def _review_reports(db, seq, count, name, number, messages, invalid):
+        # The board writes a worker's reports immediately before its observation.
+        requests = set()
+        rows = db.execute("SELECT worker,kind,payload FROM events WHERE seq>=? AND seq<?", (seq - count, seq))
+        for author, kind, raw in rows:
+            payload = event_payload(raw)
+            request = payload.get("request_id")
+            message = payload.get("message")
+            if (author != name or kind not in REPORT_TYPES or payload.get("trust") != "unverified_agent_report"
+                    or type(payload.get("checkpoint")) is not int or payload["checkpoint"] != number
+                    or not isinstance(request, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", request)
+                    or request in requests or not isinstance(message, str) or not message.strip() or len(message) > 2000):
+                raise invalid
+            requests.add(request)
+            if kind == "handoff":
+                messages[name, number, request] = message
 
     def submission_evidence(self, worker, base_sha, commit_sha):
         """Revalidate current reservation tokens against the latest matching audit."""

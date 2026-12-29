@@ -252,6 +252,78 @@ class MetricsTests(unittest.TestCase):
                 measured = state.snapshot(include_metrics=True)["measurements"]
                 self.assertEqual(measured["controls"]["state"], "unavailable")
 
+    def test_ignored_intent_is_never_acknowledged_or_counted(self):
+        self.root.mkdir()
+        self.state.initialize(self.plan["workers"], self.base)
+        with patch.object(RunState, "active", return_value=True):
+            for intent in ("pause", "run", "stop"):
+                with self.subTest(intent=intent):
+                    if intent == "run":
+                        self.state.control("pause")
+                    before = self.state.snapshot(include_metrics=True)
+                    with self.state.connect() as db:
+                        db.execute("CREATE TRIGGER dropped BEFORE UPDATE OF intent ON control "
+                                   "BEGIN SELECT RAISE(IGNORE); END")
+                    try:
+                        with self.assertRaises(BoardError) as error:
+                            self.state.control(intent)
+                        self.assertEqual(error.exception.code, "CONTROL_FAILED")
+                        self.assertEqual(self.state.snapshot(include_metrics=True), before)
+                    finally:
+                        with self.state.connect() as db:
+                            db.execute("DROP TRIGGER dropped")
+            self.state.control("stop")
+            self.assertEqual(self.state.intent(), "stop")
+
+    def test_counter_write_failure_blocks_pause_but_not_stop(self):
+        self.root.mkdir()
+        self.state.initialize(self.plan["workers"], self.base)
+        with patch.object(RunState, "active", return_value=True):
+            with self.state.connect() as db:
+                db.execute("CREATE TRIGGER dropped BEFORE UPDATE OF request_count ON control "
+                           "BEGIN SELECT RAISE(IGNORE); END")
+            with self.assertRaises(BoardError):
+                self.state.control("pause")
+            self.assertEqual(self.state.intent(), "run")
+            self.state.control("stop")
+            self.assertEqual(self.state.intent(), "stop")
+            summary = self.state.snapshot(include_metrics=True)["measurements"]
+            self.assertEqual(summary["controls"]["state"], "unavailable")
+
+    def test_missing_launch_write_aborts_dispatch_and_keeps_counts_unknown(self):
+        launched = RunState.launched
+
+        def interrupted(db, provider):
+            db.execute("CREATE TRIGGER IF NOT EXISTS dropped BEFORE UPDATE OF launches ON control "
+                       "BEGIN SELECT RAISE(IGNORE); END")
+            launched(db, provider)
+
+        with patch.object(RunState, "launched", staticmethod(interrupted)), self.assertRaises(BoardError) as error:
+            supervise(self.plan, self.root)
+        self.assertEqual(error.exception.code, "RUNTIME_WRITE_FAILED")
+        summary = self.metrics()
+        self.assertEqual(summary["outcome"], "recovery_required")
+        self.assertIsNone(summary["processes"]["worker"])
+        self.assertEqual(len(list((self.root / "checkpoints").glob("*/*.sqlite3"))), 1)
+
+    def test_missing_transition_differs_from_repeating_the_same_state(self):
+        self.root.mkdir()
+        self.state.initialize(self.plan["workers"], self.base)
+        name = self.plan["workers"][0]["id"]
+        self.state.worker(name, "paused", 0)
+        before = self.state.path.read_bytes()
+        self.state.worker(name, "paused", 0)
+        self.assertEqual(self.state.path.read_bytes(), before)
+        with self.state.connect() as db:
+            for table in ("control", "worker"):
+                db.execute(f"CREATE TRIGGER dropped_{table} BEFORE UPDATE ON {table} "
+                           "BEGIN SELECT RAISE(IGNORE); END")
+        for operation in (lambda: self.state.run_state("running"),
+                          lambda: self.state.worker(name, "waiting_for_peer", 0)):
+            with self.assertRaises(BoardError) as error:
+                operation()
+            self.assertEqual(error.exception.code, "RUNTIME_WRITE_FAILED")
+
     def test_recovery_and_timeouts_do_not_fabricate_a_duration(self):
         with patch("concord.supervisor.Board", side_effect=OSError("fixture startup interrupted")):
             with self.assertRaises(OSError):
