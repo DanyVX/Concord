@@ -10,7 +10,11 @@ from .checkpoint import Checkpoint
 
 
 def make_server(checkpoint):
-    from mcp.server import MCPServer
+    try:
+        from mcp.server import MCPServer
+    except ImportError as exc:
+        raise BoardError("MCP_MISSING", "Install the optional SDK with python -m pip install '.[mcp]' "
+                         "from the matching Concord source directory.") from exc
 
     cp = Checkpoint(checkpoint)
     server = MCPServer("Concord")
@@ -39,9 +43,10 @@ def main():
     parser.add_argument("--checkpoint", required=True)
     try:
         args = parser.parse_args()
+        server = make_server(args.checkpoint)
     except BoardError as exc:
         return argument_error(exc)
-    make_server(args.checkpoint).run(transport="stdio")
+    server.run(transport="stdio")
 
 
 if __name__ == "__main__":

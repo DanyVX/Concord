@@ -114,6 +114,7 @@ def parser():
     demo = commands.add_parser("demo", help="Prepare a disposable credential-free walkthrough without executing workers")
     demo.add_argument("--root", type=Path, required=True)
     demo.add_argument("--incompatible", action="store_true", help="Prepare a deliberate integration-check failure")
+    demo.add_argument("--handoff", action="store_true", help="Prepare three workers with a named backend-to-frontend handoff")
     demo.add_argument("--json", action="store_true")
     benchmark = commands.add_parser("benchmark", help="Run scripted credential-free A/B/C smoke trials; not real-model performance")
     benchmark.add_argument("--root", type=Path, required=True)
@@ -157,7 +158,7 @@ def main(argv=None):
                 print("Evidence: " + repr(str(args.root.resolve()/'trials.jsonl')))
             return 0 if result["expected_outcomes_met"] else 1
         if args.command == "demo":
-            result = prepare_demo(args.root,incompatible=args.incompatible)
+            result = prepare_demo(args.root, incompatible=args.incompatible, handoff=args.handoff)
             if args.json:
                 json_out(result)
             else:
