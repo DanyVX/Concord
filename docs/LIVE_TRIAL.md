@@ -14,7 +14,7 @@ The trial launches four potentially billable model commands (two stages per prov
 ## Evidence
 Success requires actual overlapping Codex and Claude command intervals, observed MCP reads, exact bidirectional peer acknowledgements and verified scoped file content, two scope-checked commits and unchanged source main. The log reports minimal summary, exact Concord source revision, independent committed peer-byte verification and provider versions. Any error is a failed or blocked live gate, not permission to claim verified provider support. Preserve only non-sensitive diagnostic evidence in GitHub.
 
-The workflow checks CLI flags without credentials on PRs changing the workflow. This verifies installation and flag presence, not runtime authentication or model behavior. The PR preflight checks the exact event revision; the paid job only runs on explicitly reviewed main. CLI versions remain pinned and must be updated through reviewed PRs.
+The workflow checks CLI flags without credentials on PRs changing the workflow, its dependencies, the launcher, CLI parser, provider and checkpoint adapters or related tests. This verifies installation and flag presence, not runtime authentication or model behavior. The PR preflight checks the exact event revision; the paid job only runs on explicitly reviewed main. CLI versions remain pinned and must be updated through reviewed PRs.
 
 
 ## Sector 12 — live evidence record

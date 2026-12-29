@@ -57,7 +57,7 @@ def validate_plan(plan):
     if (not isinstance(plan, dict) or not {"repository", "run_id", "workers"} <= set(plan)
             or set(plan) - {"repository", "run_id", "workers", "synchronize_checkpoints", "handoffs", "contracts", "checks"}):
         raise BoardError("INVALID_PLAN", "Provide repository, run_id and workers.")
-    if not isinstance(plan["repository"], str) or not plan["repository"]:
+    if not isinstance(plan["repository"], str) or not plan["repository"] or "\0" in plan["repository"]:
         raise BoardError("INVALID_PLAN", "Provide a repository path.")
     _identifier(plan["run_id"])
     if type(plan.get("synchronize_checkpoints", False)) is not bool:

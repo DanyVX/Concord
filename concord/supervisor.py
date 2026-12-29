@@ -14,7 +14,7 @@ import time
 from .board import Board, BoardError, scopes_for
 from .workspaces import WorkspaceManager, SHA, IDENT
 from .checkpoint import Checkpoint
-from .contracts import descriptor_digest, save_run
+from .contracts import descriptor_digest, reviewed_source, save_run
 from .evidence import strict_json
 from .providers import preflight, provider_argv, provider_environment
 from .planning import compile_handoffs, validate_plan, review_plan  # legacy validate_plan import remains supported
@@ -220,16 +220,18 @@ def _end_group(p):
 
 def supervise(plan, root, *, allow_provider=False, expect_plan=None):
     """Execute a trusted plan once. Stage exit is the only pause checkpoint."""
-    validate_plan(plan)
-    preflight(plan, allow_provider)
     preview = review_plan(plan)
-    handoffs = compile_handoffs(plan)
+    if preview["providers"] and allow_provider is True and expect_plan is None:
+        raise BoardError("PLAN_APPROVAL_REQUIRED", "Use plan to review provider steps and supply its exact --expect-plan fingerprint.")
     if expect_plan is not None and expect_plan != preview['fingerprint']:
         raise BoardError('PLAN_CHANGED', 'The manifest or pinned base changed since review. Run plan again before approving.')
+    preflight(plan, allow_provider)
+    handoffs = compile_handoffs(plan)
     root = Path(root).resolve()
     manager = WorkspaceManager(plan["repository"], root / "worktrees", plan["run_id"], base_sha=preview["base"])
     if root == manager.repository or root in manager.repository.parents or manager.repository in root.parents:
         raise BoardError("INVALID_ROOT", "Run directory must be separate from the source repository.")
+    reviewed_source(manager, preview)
     try:
         root.mkdir(mode=0o700, parents=True, exist_ok=False)
     except FileExistsError as exc:

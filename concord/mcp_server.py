@@ -3,8 +3,9 @@
 The official SDK handles protocol negotiation and transport. No admin tools,
 identity argument, ownership mutation, shell execution or direct board access.
 """
-import argparse
 import json
+from .arguments import Parser, argument_error
+from .board import BoardError
 from .checkpoint import Checkpoint
 
 
@@ -33,11 +34,14 @@ def make_server(checkpoint):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Concord worker-bound MCP server (stdio)")
+    parser = Parser(description="Concord worker-bound MCP server (stdio)")
     parser.add_argument("--checkpoint", required=True)
-    args = parser.parse_args()
+    try:
+        args = parser.parse_args()
+    except BoardError as exc:
+        return argument_error(exc)
     make_server(args.checkpoint).run(transport="stdio")
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

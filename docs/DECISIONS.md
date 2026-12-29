@@ -52,3 +52,7 @@ Increment to 0.1.0a2 after cumulative audit. Keep verified source, wheel and dem
 ### D-020 — One evidence check for review advice and publication
 
 [R1](AUDIT.md#recovery-issue-r1--evidence-integrity-and-operator-trust) reproduced optimistic status and inconsistent results. Status reuses the read-only verification path for completed runs. The cost is extra Git reads when evaluating a candidate. Favor consistent approval advice over a stale cached result. Bind new descriptors to runtime state, keep historical two-worker reads, validate records and verify the actual ordered merge parents. A digest can catch drift across stores. It cannot authenticate a shared OS account. No changes to the reviewed plan fingerprint algorithm, live-provider permissions or source branch.
+
+### D-021 — Exact execution consent
+
+Require full, unique CLI options and unique JSON keys. One shared parser handles user commands, worker entry points and the experimental trial. Keep the fingerprint algorithm unchanged. A legacy local command can still be invoked without a fingerprint, but a potentially billable provider plan needs the reviewed fingerprint and separate permission before setup. Omit raw arguments and Git stderr from failures, and exclude event bodies from default activity queries. The useful tradeoff is less diagnostic detail in exchange for lower disclosure risk. See [R2](AUDIT.md#recovery-issue-r2--unambiguous-plans-and-approvals).

@@ -5,7 +5,7 @@
 [Recovery roadmap](docs/ROADMAP.md#recovery-work-from-the-29-december-2026-assessment) for the cooperative CLI. The records below describe earlier assignments. [#49](https://github.com/DanyVX/Concord/issues/49) governs the separate documentation work. This branch grants no merge, release or automatic takeover.
 
 - Last verified main `b1c6171004393f7c7816cfed8bf6b49ff98c8445` passed [core CI](https://github.com/DanyVX/Concord/actions/runs/48551720089) and local clean runs of 108 tests per Python 3.11 and 3.12 with zero skips.
-- Active R1 addresses contradictory check evidence, changed inputs and unsafe review advice. Verify the exact candidate on both versions and in the draft PR. Next in the [audit](docs/AUDIT.md) is approval and plan parsing.
+- R1 candidate `e25f7184114d169f70301f86126b87e1e4df59f3` addresses contradictory check evidence and unsafe review advice. This R2 branch adds explicit plan and provider approval. All 24 focused approval, human-interface and adapter tests passed locally. Verify both candidates on their exact trees. Next in the [audit](docs/AUDIT.md) is coordination of shared Git administration.
 - Authenticated providers #11, human validation #15, real comparisons and distribution #18, and owner-managed branch controls remain open.
 
 ## Current target: Concord 0.1.0a2 engineering preview

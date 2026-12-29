@@ -1,7 +1,6 @@
 """Read-only human-facing views. Reports are not proof of completed work."""
 from contextlib import closing
 from datetime import datetime, timezone
-import json
 import re
 from pathlib import Path
 import sqlite3
@@ -9,17 +8,17 @@ import sqlite3
 from .board import BoardError, REPORT_TYPES
 from .contracts import load_run
 from .diagnostics import explain
-from .evidence import read_evidence
+from .evidence import read_evidence, strict_json
 from .integration import checked_result, context, source_current, verify_review_tree
 from .planning import review_plan as review_plan  # legacy public import
-from .workspaces import SHA, _git, _line
+from .workspaces import IDENT, SHA, _git, _line
 
 
 def activity(root, after=0, limit=20, *, details=False):
     if type(after) is not int or not 0 <= after <= 2**63-1 or type(limit) is not int or not 1 <= limit <= 100:
         raise BoardError("INVALID_CURSOR", "Use a nonnegative cursor and a limit from 1 to 100.")
     path = Path(root).resolve() / "board.sqlite3"
-    if not path.is_file():
+    if path.is_symlink() or not path.is_file():
         raise BoardError("BOARD_MISSING", "No board is available yet. Inspect run status; no database was created.")
     with closing(sqlite3.connect(path.as_uri()+"?mode=ro", uri=True, timeout=5)) as db:
         db.row_factory = sqlite3.Row
@@ -27,14 +26,24 @@ def activity(root, after=0, limit=20, *, details=False):
         revision = db.execute("SELECT COALESCE(MAX(seq),0) FROM events").fetchone()[0]
         if after > revision:
             raise BoardError("INVALID_CURSOR", "Cursor exceeds the board revision. Refresh from zero.")
-        rows = db.execute("SELECT seq,worker,kind,payload,recorded_at FROM events WHERE seq>? ORDER BY seq LIMIT ?", (after,limit))
-        events=[]
+        columns = "seq, worker, kind, recorded_at" + (", payload" if details else "")
+        rows = db.execute(f"SELECT {columns} FROM events WHERE seq>? ORDER BY seq LIMIT ?", (after, limit))
+        events = []
+        kinds = REPORT_TYPES | {"registered", "claimed", "released", "checkpoint_observed", "submission_scope_checked"}
         for row in rows:
             entry = dict(row)
-            payload=json.loads(entry.pop("payload"))
+            if (entry["kind"] not in kinds or not isinstance(entry["worker"], str)
+                    or not IDENT.fullmatch(entry["worker"]) or not isinstance(entry["recorded_at"], str)
+                    or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}", entry["recorded_at"])):
+                raise BoardError("INVALID_EVIDENCE", "Board event metadata is inconsistent. Preserve the run for inspection.")
             entry["trust"] = "unverified_agent_report" if entry["kind"] in REPORT_TYPES else "recorded_board_event"
             if details:
-                entry["payload"]=payload
+                try:
+                    entry["payload"] = strict_json(entry["payload"])
+                    if not isinstance(entry["payload"], dict):
+                        raise ValueError("Expected event payload")
+                except (TypeError, ValueError) as exc:
+                    raise BoardError("INVALID_EVIDENCE", "Cannot read this board event. Preserve the run for inspection.") from exc
             events.append(entry)
         cursor=events[-1]["seq"] if events else after
         return {"events":events,"cursor":cursor,"revision":revision,"has_more":cursor<revision,

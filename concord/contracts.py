@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 from .board import BoardError, MAX_WORKERS, normalize, overlaps, scopes_for
-from .workspaces import SHA, _git, _identifier
+from .workspaces import SHA, _git, _head, _identifier
 from .evidence import read_evidence, write_evidence
 
 
@@ -60,10 +60,19 @@ def verify_pins(repo, commit, entries):
             raise BoardError("PIN_CHANGED", f"Protected file {entry['path']!r} changed. Review a new plan; no automatic contract revision.")
 
 
-def save_run(root, manager, plan, *, preview=None):
-    """No worker command, prompt or credential is persisted in this descriptor."""
+def reviewed_source(manager, preview):
     ref = _git(manager.repository, "symbolic-ref", "--quiet", "HEAD", allowed=(0, 1))
     source_ref = ref.stdout.decode("utf-8").strip() if ref.returncode == 0 else None
+    if preview is not None and (
+            preview["repository"] != str(manager.repository) or preview["base"] != manager.base_sha
+            or preview["source_ref"] != source_ref or _head(manager.repository) != preview["base"]):
+        raise BoardError("PLAN_CHANGED", "The source changed after review. Review a new plan before starting workers.")
+    return source_ref
+
+
+def save_run(root, manager, plan, *, preview=None):
+    """No worker command, prompt or credential is persisted in this descriptor."""
+    source_ref = reviewed_source(manager, preview)
     data = {"repository": str(manager.repository), "run_id": manager.run_id, "source_ref": source_ref,
             "base": manager.base_sha, "contracts": pins(manager.repository, manager.base_sha, plan.get("contracts", [])),
             "checks": pins(manager.repository, manager.base_sha, plan.get("checks", []))}
@@ -71,7 +80,7 @@ def save_run(root, manager, plan, *, preview=None):
     if plan.get("handoffs"):
         data["handoffs"] = plan["handoffs"]
     if preview is not None:
-        if preview["base"] != data["base"] or preview["source_ref"] != data["source_ref"] or preview["contracts"] != data["contracts"] or preview["checks"] != data["checks"]:
+        if preview["contracts"] != data["contracts"] or preview["checks"] != data["checks"]:
             raise BoardError("PLAN_CHANGED", "Source reference or protected inputs changed after review; no workers were started.")
         data["schema_version"] = 1
         data["plan_fingerprint"] = preview["fingerprint"]

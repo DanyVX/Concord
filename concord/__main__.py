@@ -1,13 +1,15 @@
 """Plain-text and JSON CLI for trusted local supervisors."""
-import argparse
 from datetime import datetime, timezone
 import json
 from pathlib import Path
 import shlex
 import sqlite3
+import subprocess
 import sys
 
+from .arguments import Parser
 from .board import BoardError
+from .evidence import strict_json
 from .supervisor import RunState, supervise
 from .planning import review_plan
 from .integration import integrate, publish
@@ -68,9 +70,13 @@ def emit(data, as_json):
     print("Next: " + data.get("next_action",data["recovery"]))
 
 
-class Parser(argparse.ArgumentParser):
-    def error(self,message):
-        raise BoardError("INVALID_ARGUMENT",message + " Run concord --help for usage.")
+def read_plan(path):
+    if not path.is_file():
+        raise BoardError("MANIFEST_UNAVAILABLE", "Choose a readable JSON manifest file.")
+    try:
+        return strict_json(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise BoardError("INVALID_PLAN", "Use valid UTF-8 JSON with unique keys and finite numbers.") from exc
 
 
 def parser():
@@ -89,7 +95,7 @@ def parser():
     start.add_argument("manifest", type=Path)
     start.add_argument("--run-dir", required=True, type=Path)
     start.add_argument("--approve", required=True, action="store_true", help="Confirm you reviewed executable commands and scopes")
-    start.add_argument("--expect-plan", help="Require the exact fingerprint shown by plan")
+    start.add_argument("--expect-plan", help="Match the fingerprint from plan (required for provider steps)")
     start.add_argument("--allow-provider", action="store_true", help="Explicitly approve potentially billable provider steps")
     start.add_argument("--json", action="store_true")
     combine = commands.add_parser("integrate", help="Combine scope-checked commits and run pinned acceptance checks")
@@ -167,7 +173,7 @@ def main(argv=None):
                 print("Reports are unverified; recorded events are not acceptance.")
             return 0
         if args.command in {"plan", "run"}:
-            plan = json.loads(args.manifest.read_text(encoding="utf-8"))
+            plan = read_plan(args.manifest)
             if args.command == "plan":
                 review=review_plan(plan)
                 if args.json:
@@ -176,7 +182,10 @@ def main(argv=None):
                     print("Valid plan shape and pinned inputs. Review all commands before approving execution.")
                     print(json.dumps({"plan":plan,"review":review},ensure_ascii=True,indent=2))
                     print("Only committed source files are used. Provider calls require separate approval.")
-                    print("Next: concord run MANIFEST --run-dir NEW_DIRECTORY --expect-plan " + review["fingerprint"] + " --approve")
+                    print("Next: concord run MANIFEST --run-dir NEW_DIRECTORY --expect-plan "
+                          + review["fingerprint"] + " --approve")
+                    if review["providers"]:
+                        print("This plan may incur charges. Add --allow-provider only after separate billing approval.")
                 return 0
             result = supervise(plan, args.run_dir, allow_provider=args.allow_provider, expect_plan=args.expect_plan)
             result=inspect_run(args.run_dir)
@@ -202,7 +211,7 @@ def main(argv=None):
             state.control({"pause": "pause", "resume": "run", "stop": "stop"}[args.command])
         emit(inspect_run(args.run_dir), args.json)
         return 0
-    except (BoardError, OSError, ValueError, sqlite3.Error) as exc:
+    except (BoardError, OSError, ValueError, sqlite3.Error, subprocess.SubprocessError) as exc:
         code = exc.code if isinstance(exc, BoardError) else "OPERATION_FAILED"
         message = str(exc) if isinstance(exc, BoardError) else "Cannot complete operation. Inspect the manifest and preserved run directory."
         if as_json:

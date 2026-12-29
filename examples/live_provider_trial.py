@@ -1,5 +1,4 @@
 """Opt-in billable Phase 4 feasibility trial. Never executed by pull-request CI."""
-import argparse
 import json
 from pathlib import Path
 import secrets
@@ -7,7 +6,9 @@ import subprocess
 import sys
 
 from concord import Board, BoardError
+from concord.arguments import Parser, argument_error
 from concord.contracts import blob
+from concord.planning import review_plan
 from concord.workspaces import SHA
 from concord.providers import preflight
 from concord.supervisor import supervise, validate_plan
@@ -103,13 +104,16 @@ def verify_committed_results(repo, result, decisions):
 
 
 def main():
-    p = argparse.ArgumentParser(description="Run a billable disposable Codex + Claude MCP trial.")
+    p = Parser(description="Run a billable disposable Codex + Claude MCP trial.")
     p.add_argument("--root", required=True, type=Path, help="New private directory, not the Concord checkout")
     p.add_argument("--execute", required=True, action="store_true", help="Authorize four potentially billable provider commands")
     p.add_argument("--codex-model")
     p.add_argument("--claude-model")
     p.add_argument("--expect-source", help="Require this exact reviewed Concord checkout commit")
-    args = p.parse_args()
+    try:
+        args = p.parse_args()
+    except BoardError as exc:
+        return argument_error(exc)
     root = args.root.resolve()
     repo = root / "source"
     decisions = {n: "FORMAT_" + secrets.token_hex(8) for n in ("alpha", "beta")}
@@ -132,8 +136,9 @@ def main():
         git(repo, "add", ".")
         git(repo, "commit", "-m", "base")
         base = git(repo, "rev-parse", "HEAD")
-        result = supervise(plan, root / "run", allow_provider=True)
-        board = Board(root / "run/board.sqlite3")
+        result = supervise(plan, root / "run", allow_provider=True,
+                           expect_plan=review_plan(plan)["fingerprint"])
+        board = Board(root / "run/board.sqlite3", read_only=True)
         events, after = [], 0
         while True:
             page = board.read_updates(after=after, limit=100)

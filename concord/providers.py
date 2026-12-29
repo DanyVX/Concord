@@ -25,7 +25,7 @@ def validate_provider_step(step):
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 12000 or "\0" in prompt:
         raise BoardError("INVALID_PLAN", "Provide a nonempty provider prompt of at most 12000 characters.")
     if "model" in step and (not isinstance(step["model"], str)
-            or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", step["model"])):
+            or step["model"].startswith("-") or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", step["model"])):
         raise BoardError("INVALID_PLAN", "Use a model identifier, not CLI arguments.")
 
 
@@ -33,7 +33,7 @@ def preflight(plan, approved):
     providers = {s["provider"] for w in plan["workers"] for s in w["steps"] if "provider" in s}
     if not providers:
         return
-    if not approved:
+    if approved is not True:
         raise BoardError("PROVIDER_APPROVAL_REQUIRED", "Provider calls may incur charges. Review the plan and explicitly pass --allow-provider.")
     if importlib.util.find_spec("mcp") is None:
         raise BoardError("MCP_MISSING", "Install the optional MCP dependency before using provider steps.")

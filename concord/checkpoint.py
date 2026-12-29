@@ -1,5 +1,4 @@
 """Per-command checkpoint inbox/outbox; trusted local cooperative worker only."""
-import argparse
 from contextlib import contextmanager
 import json
 import os
@@ -8,6 +7,7 @@ import re
 import sqlite3
 import sys
 
+from .arguments import Parser
 from .board import BoardError, REPORT_TYPES, MAX_CHECKPOINT_EVENTS
 
 PAGE_SIZE = 100
@@ -113,7 +113,7 @@ class Checkpoint:
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Concord checkpoint CLI fallback. Reports are unverified.")
+    parser = Parser(description="Concord checkpoint CLI fallback. Reports are unverified.")
     parser.add_argument("--checkpoint", default=os.environ.get("CONCORD_CHECKPOINT"))
     sub = parser.add_subparsers(dest="action", required=True)
     read = sub.add_parser("read", help="Read a frozen checkpoint page")
@@ -122,15 +122,15 @@ def main(argv=None):
     report.add_argument("kind", choices=sorted(REPORT_TYPES))
     report.add_argument("message")
     report.add_argument("--request-id", required=True)
-    args = parser.parse_args(argv)
     try:
+        args = parser.parse_args(argv)
         if not args.checkpoint:
             raise BoardError("CHECKPOINT_MISSING", "Run this command inside a supervised worker step.")
         cp = Checkpoint(args.checkpoint)
         value = cp.read(args.after) if args.action == "read" else cp.report(args.kind, args.message, args.request_id)
         print(json.dumps(value, ensure_ascii=True))
         return 0
-    except (BoardError, OSError, sqlite3.Error) as exc:
+    except (BoardError, OSError, ValueError, sqlite3.Error) as exc:
         print(json.dumps({"error": getattr(exc, "code", "CHECKPOINT_ERROR"),
                           "message": str(exc) if isinstance(exc, BoardError) else "Inspect the checkpoint with the supervisor."},
                          ensure_ascii=True), file=sys.stderr)

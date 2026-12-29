@@ -6,6 +6,13 @@ on:
       - 'requirements/ci-constraints.txt'
       - 'pyproject.toml'
       - 'examples/ci_tests.py'
+      - 'examples/live_provider_trial.py'
+      - 'concord/arguments.py'
+      - 'concord/providers.py'
+      - 'concord/mcp_server.py'
+      - 'concord/checkpoint.py'
+      - 'tests/test_approval.py'
+      - 'tests/test_agent_mcp.py'
   workflow_dispatch:
     inputs:
       authorize_paid_trial:

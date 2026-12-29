@@ -32,8 +32,7 @@ def _git(cwd, *args, allowed=(0,), input_data=None):
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise BoardError("GIT_UNAVAILABLE", "Git did not complete. Inspect the repository and retry; no cleanup was attempted.") from exc
     if result.returncode not in allowed:
-        detail = result.stderr.decode("utf-8", "replace").strip()[:400]
-        raise BoardError("GIT_FAILED", f"Git {args[0]} failed ({result.returncode}): {detail!r}. Inspect preserved work.")
+        raise BoardError("GIT_FAILED", f"Git {args[0]} exited with code {result.returncode}. Inspect preserved work.")
     return result
 
 

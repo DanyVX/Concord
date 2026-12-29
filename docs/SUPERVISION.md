@@ -5,13 +5,15 @@ The Linux/POSIX supervisor executes 2–8 trusted, cooperative worker plans in s
 ## Commands
 
 - python -m concord plan plan.json — validate manifest shape and review commands and scopes.
-- python -m concord run plan.json --run-dir /absolute/separate/new-run --approve — start a foreground run.
+- python -m concord run plan.json --run-dir /absolute/separate/new-run --expect-plan FINGERPRINT --approve — replace FINGERPRINT with the value you reviewed and start a foreground run.
 - python -m concord status /absolute/separate/new-run — observe run and worker states.
 - python -m concord pause /absolute/separate/new-run — request a pause after active commands finish.
 - python -m concord resume /absolute/separate/new-run — permit new steps.
 - python -m concord stop /absolute/separate/new-run — emergency stop; kills supervised process groups, may interrupt writes.
 - python -m concord recover /absolute/separate/new-run — inspect preserved work, never signal stale PIDs or relaunch.
 - Add --json for machine-readable output, including operational errors. Exit 0 means command success, not acceptance; run returns 1 if a worker failed/stopped, 2 for operational error, 130 for interrupt.
+
+Use full options once each. The JSON reader rejects duplicate keys, non-finite numbers and invalid Unicode. The reviewed fingerprint covers the plan, resolved repository, base commit, source ref and protected file pins. Uncommitted files in the source are excluded from worker checkouts. Provider steps additionally require explicit `--allow-provider` and spending authorization. See [provider scope](AGENT_MCP.md#provider-adapters).
 
 Manifest example (replace the repository path and commands with trusted local commands; this example does not produce a commit):
 ```json
