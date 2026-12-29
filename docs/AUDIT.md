@@ -197,3 +197,17 @@ Engineering alpha only. No API billing, keys, license decision, public package u
 **Plan.** In `workspaces.py`, cap the history query at the existing limit plus one and validate the complete linear chain first. Read raw NUL-delimited `git diff-tree --stdin` records in bounded batches. Require an ordered identity marker even for empty commits. Keep checks for intermediate edits, deleted paths, modes and normalized scope. In `contracts.py` check the pinned blob size at tree lookup, then verify the returned length. In `checkpoint.py` freeze events separately by sequence in the same SQLite transaction as the header. Page by index, keep the legacy JSON reader, preserve named handoffs and guard cursors, missing data and invalid metadata. In `supervisor.py` seal the outbox without reconstructing delivered payloads. Evaluate a synthetic before/after probe and update tests and operating docs.
 
 **Tradeoffs and acceptance.** A net tree diff misses reverted edits. Fetching live events would break the fixed revision. Larger batches trade memory for fewer launches. Record matching paths, content digests and setup/read/seal cost on identical inputs. Require fewer Git launches and less first-page memory for large backlogs. Test malformed and missing records, history and path limits, empty commits, symlinks, submodules, large blobs, cursor retries, legacy reads, partial consumption, stable errors and MCP. Recheck the Python matrix and clean installed CLI. Split packaging and walkthrough verification into R6b after this work.
+
+**Verification and cost.** Tests first reproduced per-commit launches, a history query without a limit, a partial protected blob accepted as complete and the cost of reading a whole inbox for every page. Fault injection also exposed invalid read receipts, a redirected checkpoint, an impossible short first page and an extra event. After repair, 52 Git, pin, planning and integration cases passed. A further 68 checkpoint, board, worker and supervisor cases passed. All 17 storage and checkpoint cases passed again after the last two guard fixes.
+
+Two paired runs in opposite order compared `99d96f6` with `4e94b35` on Linux with Python 3.12.14, SQLite 3.53.1 and Git 2.56.1. The 256-commit fixture changed 13 paths and added then deleted a fourteenth. The frozen inbox used approximately 500 characters per message. Both revisions returned identical path sets and page content digests. The table reports medians from ten audits per revision and six inbox trials per size. Allocation peaks use two first-page samples per revision with Python's tracemalloc.
+
+| Operation | Before | After |
+| --- | ---: | ---: |
+| 256-commit audit | 258 Git launches, 790 ms | 10 Git launches, 35 ms |
+| Read 2,048 events | 348 ms | 66 ms |
+| Read 8,192 events | 2,202 ms | 283 ms |
+| Create, page through and seal 8,192 events including returned payloads | 2,278 ms | 481 ms |
+| First-page peak Python allocation with 8,192 events | 15,006,795 bytes | 162,100 bytes |
+
+Returning the complete observed event list from `seal()` took 121 ms versus 29 ms before, owing to per-event checks. Normal supervision requests only receipt metadata. A 100-event database cost 8 KiB more, and timings for a single page varied by a few milliseconds in either direction. These results characterize the disposable local workloads. Apply operation and content assertions in CI because host speeds vary.

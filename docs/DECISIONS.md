@@ -68,3 +68,7 @@ Adapt [6c83e71](https://github.com/DanyVX/Concord/commit/6c83e71bbfb1a50f1ba580c
 ### D-024 — Count recorded control requests and report uncertainty
 
 [Per-run metrics](SUPERVISION.md#measure-a-run) reuse inspection and a single runtime read transaction. Keep intent and the accepted request together. If logging breaks, an emergency stop can still be recorded with unknown history after rechecking the supervisor. Use a monotonic clock for elapsed time and a wall clock for timestamps. Intersect confirmed lifetimes when testing process overlap. An exit observed after polling delay can inflate measured concurrency. Provider launches, API calls and human effort are separate quantities. See [R5](AUDIT.md#recovery-issue-r5--observed-run-metrics).
+
+### D-025 — Preserve intermediate edits and page the fixed inbox
+
+Validate up to 1,000 single-parent commits before feeding groups of 32 to Git. Require ordered commit markers, including empty commits, and inspect both sides of renames. Store each new frozen event by sequence in the existing checkpoint database. Read only the requested range and retain the original reader for earlier JSON snapshots. Before seal, compare the inbox bounds and size against the recorded revision. This adds a small table and keeps the public cursor and event format stable. See [R6a measurements](AUDIT.md#recovery-issue-r6a--bounded-history-audits-and-checkpoint-reads).

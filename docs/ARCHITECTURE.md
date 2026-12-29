@@ -28,7 +28,7 @@ Human / CLI
 | planning.py | Pure manifest validation; read-only review of base and pins; fingerprint | Execution permission, successful run |
 | board.py / board.sqlite3 | Allowed scopes, atomic reservations and tokens, ordered event evidence | Filesystem isolation or semantic correctness |
 | supervisor.py / runtime.sqlite3 | Observed worker lifecycle, human intent, process groups and descriptor binding | Heartbeat after supervisor loss |
-| checkpoint.py / per-step SQLite | Immutable snapshot and bounded buffered reports; seal/discard | Truth of agent claims or model compliance |
+| checkpoint.py / per-step SQLite | Frozen indexed pages, bounded buffered reports and a sealed delivery cursor | Truth of agent claims or model compliance |
 | workspaces.py / Git | Worktree identity, immutable commits, audited paths across linear history | Correct behavior or security isolation |
 | contracts.py / run.json | Base, source ref, plan fingerprint, worker roster and pinned contract/check hashes | Semantic compatibility |
 | integration.py / integration-result.json | Recorded pinned check outcomes for candidate commit | Human acceptance, stable product correctness |

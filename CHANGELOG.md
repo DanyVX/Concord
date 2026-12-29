@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- R6a batches Git audits, bounds protected file reads and retrieves each frozen inbox page by sequence. Older checkpoint snapshots remain readable.
+
 - R5 adds `concord metrics RUN_DIR [--json]` for observed duration, launches, control requests and verified outcomes. The opt-in trial requires confirmed process overlap and consistent checkpoint records.
 
 - R4 lets a dependent step require a named handoff from a specific worker and checkpoint. Both CLI and MCP expose the bound input without rewinding the regular inbox.

@@ -13,6 +13,10 @@ A successful submission is **scope checked**, not accepted, merged, safe to exec
 - Recovery: no deletion or reset; rejection explains the next action. Existing work remains available.
 - Trust: no agent-reported success is promoted to acceptance.
 
+## Audit cost and limits
+
+A submission may contain up to 1,000 commits and 4,096 distinct changed paths. Concord validates every parent first, then requests batches of 32 raw diffs. An ordered marker identifies each commit. An edit still counts when a later commit undoes it. For protected files, the supervisor checks the 1 MiB size cap before reading the Git blob and verifies the returned byte count. A rejected history stays available for review.
+
 ## Explicit limits
 - Linux/POSIX, modern Git, trusted repository configuration and trusted supervisor. Worktrees share Git metadata and are not a security boundary. No untrusted agent can safely receive unrestricted shell access based on this mechanism.
 - Supervisor must quiesce all worker writes and prevent concurrent administrative changes during submission. The Git read and SQLite write are not a distributed atomic transaction. Phase 3 supplies process supervision; Phase 5 revalidates immutable submissions before integration.
