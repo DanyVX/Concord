@@ -1,5 +1,7 @@
 """Trusted-supervisor Git workspace operations. Not a security sandbox."""
+from contextlib import contextmanager
 from dataclasses import dataclass
+import fcntl
 import os
 from pathlib import Path
 import re
@@ -17,11 +19,36 @@ def _identifier(value):
     return value
 
 
+# Avoid maintenance detaching from a supervised Git command. Scope the
+# override to each child process, never the user's repository configuration.
+GIT_CHILD_ENV = {
+    "GIT_TERMINAL_PROMPT": "0",
+    "GIT_CONFIG_COUNT": "2",
+    "GIT_CONFIG_KEY_0": "maintenance.auto", "GIT_CONFIG_VALUE_0": "false",
+    "GIT_CONFIG_KEY_1": "gc.auto", "GIT_CONFIG_VALUE_1": "0",
+}
+
+
+@contextmanager
+def repository_lock(common):
+    """Cooperating worktrees share the same Linux directory inode."""
+    fd = os.open(common, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise BoardError("REPOSITORY_BUSY", "Another Concord operation is using this repository. "
+                             "Check existing runs and wait for it to finish.") from exc
+        yield
+    finally:
+        os.close(fd)
+
+
 def _git(cwd, *args, allowed=(0,), input_data=None):
     # Ignore inherited repository/index overrides and disable local hooks.
     # Repository configuration and the local OS account must still be trusted.
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env.update(GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1",
+    env.update(GIT_CHILD_ENV, GIT_NO_REPLACE_OBJECTS="1",
                GIT_OPTIONAL_LOCKS="0", LC_ALL="C")
     try:
         result = subprocess.run(
@@ -89,6 +116,15 @@ class WorkspaceManager:
         if _line(self.repository, "rev-parse", "--verify", base_sha + "^{commit}") != base_sha:
             raise BoardError("INVALID_COMMIT", "The base must identify a commit, not a tag or another object.")
         self.base_sha = base_sha
+
+    def check_run_directory(self, root):
+        """A linked source must not put run artifacts in a sibling checkout."""
+        listing = _git(self.repository, "worktree", "list", "--porcelain", "-z").stdout
+        for field in listing.split(b"\0"):
+            if field.startswith(b"worktree "):
+                checkout = Path(os.fsdecode(field[len(b"worktree "):])).resolve()
+                if checkout == root or checkout in root.parents or root in checkout.parents:
+                    raise BoardError("INVALID_ROOT", "Choose a run directory outside every checkout of this repository.")
 
     def workspace(self, worker):
         worker = _identifier(worker)

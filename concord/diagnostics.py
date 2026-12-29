@@ -2,13 +2,15 @@
 import re
 
 MESSAGES = {
+    "RUN_STOPPED": ("Stop closed this run.", "Inspect preserved work. Use a new reviewed plan for any further execution."),
+    "REPOSITORY_BUSY": ("Another Concord operation holds the repository.", "Check active runs in all linked worktrees and wait."),
     "INVALID_EVIDENCE": ("The saved evidence is incomplete or inconsistent.", "Preserve the run and inspect its records. Do not publish."),
     "BOARD_MISSING": ("The coordination board is missing or redirected.", "Keep the remaining files. Never reconstruct ownership from worker reports."),
     "RUN_MISMATCH": ("The recorded run identities disagree.", "Preserve the records and review a new plan."),
     "SOURCE_MOVED": ("The source branch changed after planning.", "Review a new plan from the current source commit."),
     "WORKSPACE_CHANGED": ("A worker branch changed after submission.", "Inspect the preserved history before starting a new run."),
     "LAUNCH_FAILED": ("Worker command could not start.", "Review the command path and runner configuration; start a new reviewed run."),
-    "STEP_TIMEOUT": ("Worker exceeded its command time limit.", "Inspect preserved work and adjust the reviewed task or timeout if justified."),
+    "STEP_TIMEOUT": ("Command completion was not observed by its deadline.", "Inspect preserved work and adjust the reviewed task or timeout if justified."),
     "STOP_REQUESTED": ("Emergency stop interrupted or prevented execution.", "Inspect preserved files before starting a new run."),
     "LINGERING_PROCESS": ("A command left active child processes.", "Confirm termination manually before touching preserved work."),
     "PEER_CHECKPOINT_FAILED": ("A synchronized peer failed an earlier checkpoint.", "Inspect the peer's failure; do not retry only this worker."),
@@ -19,7 +21,7 @@ MESSAGES = {
     "EMPTY_SUBMISSION": ("No auditable new commits were submitted.", "Review the worker's task and committed changes."),
     "SUPERVISOR_MISSING": ("The supervisor is no longer active.", "Confirm termination manually; never signal a recorded PID."),
     "CHECK_FAILED": ("A pinned acceptance check returned failure.", "Inspect the failed check and preserved candidate; do not publish."),
-    "CHECK_TIMEOUT": ("A pinned acceptance check timed out.", "Inspect the check and candidate; revise the reviewed timeout if justified."),
+    "CHECK_TIMEOUT": ("Check completion was not observed by its deadline.", "Inspect the check and candidate; revise the reviewed timeout if justified."),
     "CHECK_PROCESS_REMAINS": ("A check left active child processes.", "Confirm termination and inspect preserved evidence before retry."),
     "CHECK_COPY_CHANGED": ("Copied acceptance script bytes changed or disappeared.", "Inspect the original pin and preserved check copy; do not publish."),
     "IGNORED_ARTIFACTS": ("Ignored output remains in the integration checkout.", "Inspect preserved output; use separately managed temporary files in a new run."),

@@ -190,7 +190,9 @@ def main(argv=None):
             result = supervise(plan, args.run_dir, allow_provider=args.allow_provider, expect_plan=args.expect_plan)
             result=inspect_run(args.run_dir)
             emit(result, args.json)
-            return 0 if all(w["state"] == "scope_checked" for w in result["workers"]) else 1
+            successful = result["run"]["intent"] != "stop" and all(
+                w["state"] == "scope_checked" for w in result["workers"])
+            return 0 if successful else 1
         if args.command in {"integrate", "publish"}:
             result = integrate(args.run_dir) if args.command == "integrate" else publish(args.run_dir, args.commit)
             if args.json:

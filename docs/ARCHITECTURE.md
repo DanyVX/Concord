@@ -36,7 +36,7 @@ Human / CLI
 | inspection.py | Read-only projection and next action | Freshness beyond recorded evidence |
 | benchmark.py | Scripted outcomes and elapsed time | Model performance or usability |
 
-Git and SQLite are separate authorities, not a distributed atomic transaction. Run metadata and checkpoint stores are accessible to the same OS user. Quiesce workers and serialize administrative operations. No automatic ownership takeover.
+Git and SQLite are separate authorities, not a distributed atomic transaction. Run metadata and checkpoint stores are accessible to the same OS user. Supervision, integration and publication each take the [repository lock](WORKSPACES.md#shared-repository-administration). Control requests and final launch decisions take the runtime database write lock. Workers must be quiescent before integration. No automatic ownership takeover.
 
 ## Reconciling durable evidence
 

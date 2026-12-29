@@ -145,6 +145,8 @@ def inspect_run(root):
         action="Use resume to allow new commands, or stop to close this run."
     elif state!="finished":
         action="Use status or activity to monitor. Pause at checkpoints; stop interrupts writes."
+    elif data["run"]["intent"] == "stop":
+        action = explain("RUN_STOPPED")["next_action"]
     elif any(w["state"]!="scope_checked" for w in data["workers"]):
         action="Inspect failed workers and preserved files. Start a new reviewed run for retries."
     elif phase=="published_for_review":

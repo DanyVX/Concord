@@ -12,10 +12,10 @@ import subprocess
 import time
 
 from .board import Board, BoardError, scopes_for
-from .workspaces import WorkspaceManager, SHA, IDENT
+from .workspaces import GIT_CHILD_ENV, WorkspaceManager, SHA, IDENT, repository_lock
 from .checkpoint import Checkpoint
 from .contracts import descriptor_digest, reviewed_source, save_run
-from .evidence import strict_json
+from .evidence import lock_file, strict_json
 from .providers import preflight, provider_argv, provider_environment
 from .planning import compile_handoffs, validate_plan, review_plan  # legacy validate_plan import remains supported
 
@@ -91,7 +91,7 @@ class RunState:
 
     def active(self):
         try:
-            with (self.root / "supervisor.lock").open("rb") as lock:
+            with lock_file(self.root / "supervisor.lock") as lock:
                 try:
                     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
@@ -128,6 +128,14 @@ class RunState:
     def intent(self):
         with self.connect() as db:
             return db.execute("SELECT intent FROM control").fetchone()[0]
+
+    @contextmanager
+    def dispatch(self):
+        """Serialize the final launch decision with accepted control requests."""
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = self._control_row(db)
+            yield row["intent"] == "run" and row["state"] == "running"
 
     def run_state(self, state):
         with self.connect() as db:
@@ -191,31 +199,48 @@ def _exited(p):
 
 
 def _group_members(pid):
-    """Linux /proc observation; ignore zombies and processes already gone."""
+    """Keep uncertain members until their absence or zombie state is known."""
     members = []
     for path in Path("/proc").iterdir():
         if not path.name.isdigit() or int(path.name) == pid:
             continue
+        candidate = int(path.name)
         try:
-            fields = (path / "stat").read_text().rsplit(")", 1)[1].split()
-            if int(fields[2]) == pid and fields[0] not in {"Z", "X"}:
-                members.append(int(path.name))
-        except (FileNotFoundError, ProcessLookupError, PermissionError, IndexError, ValueError):
+            if os.getpgid(candidate) != pid:
+                continue
+            # comm may contain spaces, parentheses and non-UTF-8 bytes.
+            fields = (path / "stat").read_bytes().rsplit(b")", 1)[1].split()
+            if int(fields[2]) != pid or fields[0] in {b"Z", b"X"}:
+                continue
+        except (FileNotFoundError, ProcessLookupError):
             continue
+        except (OSError, IndexError, ValueError):
+            # Missing evidence of quiescence must never count as success.
+            pass
+        members.append(candidate)
     return members
 
 
 def _end_group(p):
+    if p.returncode is not None:
+        return False
+    try:
+        _exited(p)  # The unreaped leader must still be our child.
+    except ChildProcessError:
+        return False
     try:
         os.killpg(p.pid, signal.SIGKILL)
     except ProcessLookupError:
         pass
     deadline = time.monotonic() + 3
-    while _group_members(p.pid) and time.monotonic() < deadline:
-        time.sleep(.02)
-    lingering = bool(_group_members(p.pid))
-    p.wait(timeout=3)
-    return not lingering
+    try:
+        while _group_members(p.pid):
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(.02)
+        return True
+    finally:
+        p.wait(timeout=3)
 
 
 def supervise(plan, root, *, allow_provider=False, expect_plan=None):
@@ -231,7 +256,14 @@ def supervise(plan, root, *, allow_provider=False, expect_plan=None):
     manager = WorkspaceManager(plan["repository"], root / "worktrees", plan["run_id"], base_sha=preview["base"])
     if root == manager.repository or root in manager.repository.parents or manager.repository in root.parents:
         raise BoardError("INVALID_ROOT", "Run directory must be separate from the source repository.")
+    with repository_lock(manager.common):
+        return _run(plan, root, manager, preview, handoffs)
+
+
+def _run(plan, root, manager, preview, handoffs):
     reviewed_source(manager, preview)
+    if not root.exists():
+        manager.check_run_directory(root)
     try:
         root.mkdir(mode=0o700, parents=True, exist_ok=False)
     except FileExistsError as exc:
@@ -272,8 +304,8 @@ def supervise(plan, root, *, allow_provider=False, expect_plan=None):
                     i = index[n]
                     if n in live:
                         p, t0 = live[n]
-                        expired = time.monotonic() - t0 >= w["steps"][i]["timeout"]
                         exited = _exited(p)
+                        expired = time.monotonic() - t0 >= w["steps"][i]["timeout"]
                         if not (intent == "stop" or expired or exited):
                             continue
                         extra = _group_members(p.pid) if exited else []
@@ -284,7 +316,7 @@ def supervise(plan, root, *, allow_provider=False, expect_plan=None):
                             result, code = "recovery_required", "LINGERING_PROCESS"
                         elif intent == "stop":
                             result, code = "stopped", "STOP_REQUESTED"
-                        elif expired and not exited:
+                        elif expired:
                             result, code = "timed_out", "STEP_TIMEOUT"
                         elif p.returncode:
                             result, code = "failed", "PROCESS_EXIT_" + str(p.returncode)
@@ -340,25 +372,33 @@ def supervise(plan, root, *, allow_provider=False, expect_plan=None):
                         manager._verify_workspace(workspaces[n])
                         step = w["steps"][i]
                         env = {k: v for k, v in os.environ.items() if k in ENV_KEYS}
-                        env["GIT_TERMINAL_PROMPT"] = "0"
-                        cp = Checkpoint.create(root / "checkpoints" / n / (str(i) + ".sqlite3"),
-                                               board.checkpoint_snapshot(n, cursors[n]))
-                        checkpoints[n] = cp
-                        env["CONCORD_CHECKPOINT"] = str(cp.path)
-                        argv = step.get("argv")
-                        if "provider" in step:
-                            argv = provider_argv(step, cp.path)
-                            env = provider_environment(step["provider"], env, root / "provider-home" / n / step["provider"])
-                        try:
-                            p = subprocess.Popen(argv, cwd=workspaces[n].path, env=env,
-                                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                                 stderr=subprocess.DEVNULL, start_new_session=True)
-                        except OSError:
+                        env.update(GIT_CHILD_ENV)
+                        snapshot = board.checkpoint_snapshot(n, cursors[n])
+                        # Capture the board outside the short control transaction.
+                        # A pause/stop accepted during setup takes priority over launch.
+                        with state.dispatch() as permitted:
+                            if not permitted:
+                                continue
+                            cp = Checkpoint.create(root / "checkpoints" / n / (str(i) + ".sqlite3"), snapshot)
+                            checkpoints[n] = cp
+                            env["CONCORD_CHECKPOINT"] = str(cp.path)
+                            argv = step.get("argv")
+                            if "provider" in step:
+                                argv = provider_argv(step, cp.path)
+                                env = provider_environment(step["provider"], env, root / "provider-home" / n / step["provider"])
+                            try:
+                                p = subprocess.Popen(argv, cwd=workspaces[n].path, env=env,
+                                                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                                     stderr=subprocess.DEVNULL, start_new_session=True)
+                            except OSError:
+                                p = None
+                            else:
+                                live[n] = (p, time.monotonic())
+                        if p is None:
                             cp.discard()
                             update_worker(n, "failed", i, code="LAUNCH_FAILED", elapsed=totals[n])
                             done.add(n)
                             continue
-                        live[n] = (p, time.monotonic())
                         update_worker(n, "running", i, pid=p.pid, elapsed=totals[n])
                 time.sleep(.03)
             state.run_state("finished")

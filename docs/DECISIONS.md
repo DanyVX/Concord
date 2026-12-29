@@ -56,3 +56,7 @@ Increment to 0.1.0a2 after cumulative audit. Keep verified source, wheel and dem
 ### D-021 — Exact execution consent
 
 Require full, unique CLI options and unique JSON keys. One shared parser handles user commands, worker entry points and the experimental trial. Keep the fingerprint algorithm unchanged. A legacy local command can still be invoked without a fingerprint, but a potentially billable provider plan needs the reviewed fingerprint and separate permission before setup. Omit raw arguments and Git stderr from failures, and exclude event bodies from default activity queries. The useful tradeoff is less diagnostic detail in exchange for lower disclosure risk. See [R2](AUDIT.md#recovery-issue-r2--unambiguous-plans-and-approvals).
+
+### D-022 — Lock shared Git administration and order worker launch
+
+Use the existing Linux and SQLite facilities. A nonblocking lock on the Git common directory coordinates all linked sources without a stale lease file. Serialize actual dispatch with accepted controls. A stop vetoes downstream integration. Command completion has to be observed within its deadline. Filtering processes by group before opening status files reduces unnecessary reads. Uncertain membership blocks success, and abrupt supervisor loss still requires manual quiescence checks. See [R3](AUDIT.md#recovery-issue-r3--repository-administration-and-command-boundaries).

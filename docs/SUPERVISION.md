@@ -41,6 +41,14 @@ The destination waits for **all** named source checkpoints to complete and commi
 
 Reports from a completed source checkpoint are available through the existing frozen inbox and cursor (or may already have been read by an earlier step). A checkpoint does not require a specific report, guarantee the worker read it, share its uncommitted files, or prove correctness (in particular, command completion is not a test-passing Git commit). Peer text remains unverified. For payload-dependent commands, explicitly read the inbox and fail if the required handoff data is absent. There is no live context injection or automatic dependency inference.
 
+## Concurrent operations and deadlines
+
+Only one foreground run, integration or publication can hold the [repository lock](WORKSPACES.md#shared-repository-administration). Use `status` on known runs when another checkout reports `REPOSITORY_BUSY`. Status and controls do not need that lock. A crash releases the lock, but workers can outlive their supervisor. Confirm termination and inspect every worktree before attempting another run.
+
+The final dispatch decision and accepted control requests use the same SQLite write lock. A pause or stop that commits first prevents the next launch. A dispatch already in progress can finish starting before a control is acknowledged. An accepted stop also vetoes integration if every submission happened to pass during that request.
+
+A worker or check needs a successful exit observed before its monotonic deadline. Polling delays can produce a conservative timeout. Concord never accepts an exit it first observes too late. Timeouts and emergency stop are best-effort, with scheduling and cleanup latency. If another process in the group is still present or its state is uncertain, preserve the run and confirm quiescence manually. A collected leader is never signaled.
+
 ## Safety and HCI
 
 - Read-only status distinguishes pause_requested, paused, running, stop_requested, finished and recovery_required. Checkpoints count completed commands, not percent completion.

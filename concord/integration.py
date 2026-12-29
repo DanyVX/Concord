@@ -12,8 +12,9 @@ import time
 
 from .board import Board, BoardError
 from .contracts import blob, digest, load_run, verify_pins
-from .evidence import read_evidence, write_evidence
-from .workspaces import WorkspaceManager, Workspace, SHA, _git, _head, _line, _common
+from .evidence import lock_file, read_evidence, write_evidence
+from .workspaces import (GIT_CHILD_ENV, WorkspaceManager, Workspace, SHA, _git,
+                         _head, _line, _common, repository_lock)
 
 
 @contextmanager
@@ -21,12 +22,21 @@ def locked(root):
     root = Path(root).resolve()
     if not (root / "run.json").is_file():
         raise BoardError("RUN_MISSING", "Run descriptor missing. Start a new approved run.")
-    with (root / "integration.lock").open("a+b") as file:
+    from .supervisor import RunState
+    with lock_file(root / "integration.lock", create=True) as file:
         try:
             fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
             raise BoardError("INTEGRATION_BUSY", "Another integration operation is active.") from exc
-        yield root
+        # Resolve the shared repository without mutating any run state.
+        # Re-read the full context inside its lock before any Git writes.
+        meta = load_run(root, RunState(root).snapshot())
+        common = _common(meta["repository"])
+        with repository_lock(common):
+            current, manager, candidates = context(root)
+            if manager.common != common or meta != current:
+                raise BoardError("RUN_MISMATCH", "The selected repository changed during validation.")
+            yield root, current, manager, candidates
 
 
 def context(root, *, state=None):
@@ -35,6 +45,10 @@ def context(root, *, state=None):
         state = RunState(root).snapshot()
     if state["supervisor_active"] or state["run"]["state"] != "finished":
         raise BoardError("RUN_NOT_FINISHED", "Wait for a finished, quiescent run. Recover interrupted workers manually.")
+    if state["run"]["intent"] == "stop":
+        raise BoardError("RUN_STOPPED", "Stop was requested. Preserve this run and review a new plan.")
+    if (root / "worktrees").is_symlink():
+        raise BoardError("WORKSPACE_CHANGED", "Worker directory redirected. Preserve this run for inspection.")
     meta = load_run(root, state)
     observed = sorted(row["id"] for row in state["workers"])
     if not meta["contracts"] or not meta["checks"]:
@@ -104,15 +118,18 @@ def verify_check_copy(path, expected):
 def check_command(path, cwd, timeout):
     from .supervisor import ENV_KEYS, _exited, _end_group, _group_members
     env = {k: v for k, v in os.environ.items() if k in ENV_KEYS}
-    env["GIT_TERMINAL_PROMPT"] = "0"
+    env.update(GIT_CHILD_ENV)
     p = subprocess.Popen([sys.executable, "-I", "-B", str(path)], cwd=cwd, env=env,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, start_new_session=True)
     deadline = time.monotonic() + timeout
     try:
-        while not _exited(p) and time.monotonic() < deadline:
+        while True:
+            exited = _exited(p)
+            expired = time.monotonic() >= deadline
+            if exited or expired:
+                break
             time.sleep(.03)
-        exited = _exited(p)
         extra = _group_members(p.pid) if exited else []
         quiet = _end_group(p)
     except BaseException:
@@ -121,16 +138,15 @@ def check_command(path, cwd, timeout):
         raise
     if not quiet or extra:
         raise BoardError("CHECK_PROCESS_REMAINS", "Acceptance check left child processes; inspect preserved integration work.")
-    if not exited:
-        raise BoardError("CHECK_TIMEOUT", "Acceptance check timed out; nothing was published.")
+    if expired:
+        raise BoardError("CHECK_TIMEOUT", "Check completion was not observed by its deadline. Nothing was published.")
     if p.returncode != 0:
         raise BoardError("CHECK_FAILED", f"Acceptance check exited {p.returncode}; inspect the candidate. Nothing was published.")
 
 
 def integrate(run_dir):
     """Construct one deterministic-order candidate, run pinned checks, never publish."""
-    with locked(run_dir) as root:
-        meta, manager, candidates = context(root)
+    with locked(run_dir) as (root, meta, manager, candidates):
         source_current(meta, manager.repository)
         target = root / "integration"
         protected = root / "acceptance"
@@ -239,8 +255,7 @@ def verify_review_tree(root, meta, manager, sha):
 
 def publish(run_dir, approved_sha):
     """Explicit human approval of one exact checked SHA; create-only review ref."""
-    with locked(run_dir) as root:
-        meta, manager, candidates = context(root)
+    with locked(run_dir) as (root, meta, manager, candidates):
         source_current(meta, manager.repository)
         result = checked_result(root, meta, manager, candidates)
         if not isinstance(approved_sha, str) or result["commit"] != approved_sha:

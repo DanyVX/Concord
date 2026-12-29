@@ -5,7 +5,7 @@ A trusted supervisor creates a WorkspaceManager with a source repository, separa
 
 Workers edit and commit within their own worktrees. After the supervisor has stopped all worker writes, submit(board, worker, active_tokens) inspects the expected repository and branch, rejects dirty tracked/untracked files, verifies ancestry, and checks every commit in the linear history. Both sides of a rename are audited by disabling rename detection. Changes to symlinks and submodules are rejected for manual review. Path checks use the conservative ASCII, case-insensitive policy from Phase 1. The board checks the complete active reservation batch and records the immutable commit and audited paths transactionally.
 
-A successful submission is **scope checked**, not accepted, merged, safe to execute, or verified by tests. Main is not updated. The integration gate is a later phase.
+A successful submission is **scope checked**, not accepted, merged, safe to execute, or verified by tests. Main stays unchanged. Combined behavior is tested separately in [integration](INTEGRATION.md).
 
 ## HCI traceability
 - Visibility: worktree identity, base SHA, candidate SHA, changed paths and evidence event ID.
@@ -16,9 +16,15 @@ A successful submission is **scope checked**, not accepted, merged, safe to exec
 ## Explicit limits
 - Linux/POSIX, modern Git, trusted repository configuration and trusted supervisor. Worktrees share Git metadata and are not a security boundary. No untrusted agent can safely receive unrestricted shell access based on this mechanism.
 - Supervisor must quiesce all worker writes and prevent concurrent administrative changes during submission. The Git read and SQLite write are not a distributed atomic transaction. Phase 3 supplies process supervision; Phase 5 revalidates immutable submissions before integration.
-- Ignored files are not included in cleanliness checks; committed changes are always audited. No cleanup or branch removal API yet. No network access or model execution required.
-- No automatic merge, acceptance, sandbox, runtime port allocation, contracts or actual agent interoperability yet. A scope check cannot detect semantic bugs, malicious code or behavioral incompatibilities.
+- Worker cleanliness rejects hidden index flags and ordinary tracked or untracked changes. Ignored artifacts are additionally rejected in the integration checkout. Committed history is always audited. There is no cleanup or branch removal API.
+- A scope check cannot detect semantic bugs or behavioral incompatibilities. Workers may not edit protected contract and check paths. Automatic acceptance, a security sandbox and runtime port allocation are outside this component.
 - Tests use disposable repos. Do not use valuable repositories for early experiments.
+
+## Shared repository administration
+
+Concord takes an exclusive, nonblocking Linux `flock` on the repository's Git common directory during a run, an integration or a publication. Linked worktrees share that directory. A second operation receives `REPOSITORY_BUSY` before making worker or integration worktrees. Choose a new run directory outside every registered checkout and shared Git metadata. Other repositories remain usable.
+
+This lock coordinates these foreground operations only. Low-level `WorkspaceManager` calls, manual Git commands, background services and other tools can ignore it. Use a trusted local filesystem with working advisory locks. Keep administration quiescent. Concord suppresses automatic Git maintenance for its children through process-local Git configuration. It never edits maintenance settings in the source. Schedule any needed repository maintenance separately.
 
 ## Verification
 Run `python -m unittest discover -s tests -v` and `python -m examples.workspace_demo` at the repository root. CI runs both on Python 3.11 and 3.12 with Git installed. No provider credentials required.

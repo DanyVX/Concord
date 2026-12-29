@@ -1,4 +1,5 @@
 """Strict local records. Publish each JSON file atomically and at most once."""
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -39,6 +40,26 @@ def read_evidence(path):
         return value
     except (OSError, ValueError) as exc:
         raise BoardError("INVALID_EVIDENCE", "Cannot verify the recorded evidence. Preserve the run for inspection.") from exc
+
+
+@contextmanager
+def lock_file(path, *, create=False):
+    """Open a regular run lock without following links or waiting on a FIFO."""
+    from .board import BoardError
+
+    flags = os.O_RDWR | os.O_CREAT if create else os.O_RDONLY
+    try:
+        fd = os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    except FileNotFoundError:
+        raise
+    except OSError as exc:
+        raise BoardError("INVALID_EVIDENCE", "Cannot open the run lock. Preserve it for inspection.") from exc
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise BoardError("INVALID_EVIDENCE", "The run lock must be a regular file.")
+        yield fd
+    finally:
+        os.close(fd)
 
 
 def write_evidence(path, data):

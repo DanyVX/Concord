@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- R3 serializes active Concord operations across linked Git worktrees, orders controls against dispatch and rejects late exits. Keep new run directories outside all registered checkouts.
+
 - R2 rejects duplicate manifest keys and partial or repeated CLI options. Provider runs require the reviewed plan fingerprint. Argument and Git errors omit raw input and stderr. Activity reads payloads only on explicit request.
 
 - R1 checks run identity, worker scopes, Git history, board evidence and every recorded check before recommending or creating a review branch. Preserve damaged evidence, report a recovery action and reject hidden index flags in worker worktrees.
