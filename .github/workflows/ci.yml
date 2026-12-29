@@ -13,10 +13,10 @@ jobs:
       matrix:
         python-version: ['3.11', '3.12']
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
       - name: Verify Git availability
@@ -39,22 +39,33 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       - name: Build and install alpha wheel in clean environment
         run: |
+          SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
+          export SOURCE_DATE_EPOCH
           python -m pip wheel --no-deps . -w "$RUNNER_TEMP/concord-wheel"
+          sha256sum "$RUNNER_TEMP"/concord-wheel/*.whl
           python -m venv "$RUNNER_TEMP/preview-venv"
-          "$RUNNER_TEMP/preview-venv/bin/pip" install --no-deps "$RUNNER_TEMP"/concord-wheel/*.whl
+          "$RUNNER_TEMP/preview-venv/bin/pip" install --no-index --no-deps "$RUNNER_TEMP"/concord-wheel/*.whl
           "$RUNNER_TEMP/preview-venv/bin/pip" check
       - name: Run installed CLI outside source checkout without MCP or credentials
         run: |
           cd "$RUNNER_TEMP"
           cli="$RUNNER_TEMP/preview-venv/bin/concord"
+          "$RUNNER_TEMP/preview-venv/bin/python" -I - <<'PY'
+          import importlib.util
+          from pathlib import Path
+          import sys
+          import concord
+          assert Path(concord.__file__).is_relative_to(sys.prefix)
+          assert importlib.util.find_spec("mcp") is None
+          PY
           "$cli" --version
           "$cli" --help
           "$cli" demo --root "$RUNNER_TEMP/installed-demo"
@@ -65,9 +76,11 @@ jobs:
           candidate=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["commit"])' "$RUNNER_TEMP/integration.json")
           "$cli" publish "$RUNNER_TEMP/installed-demo/run" --commit "$candidate" --approve --json
           "$cli" status "$RUNNER_TEMP/installed-demo/run"
+          "$cli" activity "$RUNNER_TEMP/installed-demo/run"
+          "$cli" metrics "$RUNNER_TEMP/installed-demo/run" --json
           "$cli" benchmark --root "$RUNNER_TEMP/scripted-evidence" --seed 2026 --json
       - name: Upload tested preview package and scripted evidence
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: concord-alpha-preview
           retention-days: 14
