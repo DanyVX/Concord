@@ -11,6 +11,10 @@ from .board import BoardError, normalize
 
 SHA = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
 IDENT = re.compile(r"[A-Za-z0-9_-]{1,64}")
+DIFF_BATCH = 32
+DIFF_RECORD = re.compile(
+    rb":([0-7]{6}) ([0-7]{6}) (?:[a-f0-9]{40}|[a-f0-9]{64}) (?:[a-f0-9]{40}|[a-f0-9]{64}) [ADMT]"
+)
 
 
 def _identifier(value):
@@ -65,6 +69,45 @@ def _git(cwd, *args, allowed=(0,), input_data=None):
 
 def _line(cwd, *args):
     return _git(cwd, *args).stdout.decode("utf-8", "strict").rstrip("\n")
+
+
+def _diff_paths(cwd, commits):
+    """Read one raw diff per verified single-parent commit, including empty commits."""
+    requested = [commit.encode("ascii") for commit in commits]
+    raw = _git(cwd, "diff-tree", "--stdin", "-r", "--always", "--raw", "-z", "--no-abbrev",
+               "--no-renames", "--no-ext-diff", "--ignore-submodules=none", "--",
+               input_data=b"\n".join(requested) + b"\n").stdout
+    invalid = BoardError("INVALID_DIFF", "Git returned an incomplete or unexpected diff. Preserve the history for review.")
+    if not raw.endswith(b"\0"):
+        raise invalid
+    fields = iter(raw.split(b"\0"))
+    seen = 0
+    for field in fields:
+        if not field:  # Only the final NUL may leave an empty field.
+            if next(fields, None) is not None:
+                raise invalid
+            break
+        if not field.startswith(b":"):
+            if seen == len(requested) or field != requested[seen]:
+                raise invalid
+            seen += 1
+            continue
+        record = DIFF_RECORD.fullmatch(field)
+        if not seen or not record:
+            raise invalid
+        if any(mode not in (b"000000", b"100644", b"100755") for mode in record.groups()):
+            raise BoardError("UNSUPPORTED_DIFF", "Symlink and submodule changes require manual review.")
+        name = next(fields, None)
+        if not name:
+            raise invalid
+        try:
+            path = name.decode("utf-8", "strict")
+        except UnicodeDecodeError as exc:
+            raise BoardError("INVALID_SCOPE", "A changed path is not valid UTF-8. Manual review required.") from exc
+        normalize(path)
+        yield path
+    if seen != len(requested):
+        raise invalid
 
 
 def _head(cwd):
@@ -170,39 +213,27 @@ class WorkspaceManager:
         if _git(ws.path, "merge-base", "--is-ancestor", self.base_sha, head,
                 allowed=(0, 1)).returncode:
             raise BoardError("BASE_MISMATCH", "Candidate does not descend from the recorded base.")
-        history = _line(ws.path, "rev-list", "--reverse", "--parents", self.base_sha + ".." + head).splitlines()
+        history = _line(ws.path, "rev-list", "--max-count=1001", "--reverse", "--parents",
+                        self.base_sha + ".." + head).splitlines()
         if len(history) > 1000:
             raise BoardError("DIFF_LIMIT", "Submission exceeds 1000 commits. Ask the supervisor to review a smaller task.")
         parent = self.base_sha
-        paths = set()
+        commits = []
         for row in history:
             fields = row.split()
-            if len(fields) != 2 or fields[1] != parent:
+            if len(fields) != 2 or fields[1] != parent or not SHA.fullmatch(fields[0]):
                 raise BoardError("NONLINEAR_HISTORY", "Only linear worker histories are supported. Preserve this branch for review.")
-            commit = fields[0]
-            # No rename detection: both the deleted and added paths are audited.
-            # Raw modes let us conservatively reject symlink/submodule changes.
-            raw = _git(ws.path, "diff-tree", "-r", "--no-commit-id", "--raw", "-z",
-                       "--no-renames", "--no-ext-diff", parent, commit, "--").stdout
-            items = raw.split(b"\0")
-            if items[-1] != b"" or (len(items) - 1) % 2:
-                raise BoardError("INVALID_DIFF", "Git returned an unexpected diff format.")
-            for index in range(0, len(items) - 1, 2):
-                meta = items[index].split()
-                if len(meta) != 5 or not meta[0].startswith(b":"):
-                    raise BoardError("INVALID_DIFF", "Git returned an unexpected diff record.")
-                if meta[0][1:] in (b"120000", b"160000") or meta[1] in (b"120000", b"160000"):
-                    raise BoardError("UNSUPPORTED_DIFF", "Symlink and submodule changes require manual review.")
-                try:
-                    path = items[index + 1].decode("utf-8", "strict")
-                except UnicodeDecodeError as exc:
-                    raise BoardError("INVALID_SCOPE", "A changed path is not valid UTF-8. Manual review required.") from exc
-                normalize(path)
+            parent = fields[0]
+            commits.append(parent)
+        if parent != head:
+            raise BoardError("INVALID_DIFF", "Git history ended before the submitted commit. Inspect the branch.")
+        paths = set()
+        for start in range(0, len(commits), DIFF_BATCH):
+            for path in _diff_paths(ws.path, commits[start:start + DIFF_BATCH]):
                 paths.add(path)
                 if len(paths) > 4096:
                     raise BoardError("DIFF_LIMIT", "Submission exceeds 4096 distinct changed paths.")
-            parent = commit
-        if parent != head or not paths:
+        if not paths:
             raise BoardError("EMPTY_SUBMISSION", "No auditable changed paths were found.")
         return tuple(sorted(paths))
 

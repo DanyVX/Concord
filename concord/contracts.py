@@ -32,17 +32,22 @@ def validate_specs(contracts, checks, scopes):
 def blob(repo, commit, path):
     """Read only an exact regular-file tree entry from the named commit."""
     normalize(path)
-    raw = _git(repo, "ls-tree", "-z", commit, "--", path).stdout
+    raw = _git(repo, "ls-tree", "-l", "-z", commit, "--", path).stdout
     entries = raw.rstrip(b"\0").split(b"\0")
     if len(entries) != 1 or b"\t" not in entries[0]:
         raise BoardError("PIN_MISSING", f"Protected file {path!r} is missing from the commit.")
     meta, name = entries[0].split(b"\t", 1)
     fields = meta.split()
-    if name != path.encode() or len(fields) != 3 or fields[0] not in (b"100644", b"100755") or fields[1] != b"blob":
+    if (name != path.encode() or len(fields) != 4 or fields[0] not in (b"100644", b"100755")
+            or fields[1] != b"blob" or not fields[3].isdigit() or len(fields[3]) > 20
+            or not re.fullmatch(rb"[a-f0-9]{40}|[a-f0-9]{64}", fields[2])):
         raise BoardError("INVALID_PIN", f"Protected path {path!r} must be an exact regular file.")
-    data = _git(repo, "cat-file", "blob", fields[2].decode("ascii")).stdout
-    if len(data) > 1024 * 1024:
+    size = int(fields[3])
+    if size > 1024 * 1024:
         raise BoardError("PIN_LIMIT", "Protected files must be at most 1 MiB.")
+    data = _git(repo, "cat-file", "blob", fields[2].decode("ascii")).stdout
+    if len(data) != size:
+        raise BoardError("INVALID_PIN", "Protected file length differs from the recorded Git object size.")
     return data
 
 

@@ -387,7 +387,7 @@ def _run(plan, root, manager, preview, handoffs):
                         elif p.returncode:
                             result, code = "failed", "PROCESS_EXIT_" + str(p.returncode)
                         else:
-                            snapshot, reports, reads = checkpoints[n].seal()
+                            snapshot, reports, reads = checkpoints[n].seal(include_events=False)
                             if plan.get("synchronize_checkpoints") and reads and snapshot["has_more"]:
                                 update_worker(n, "failed", i, code="CHECKPOINT_UNREAD_PAGES", elapsed=totals[n])
                                 done.add(n)
