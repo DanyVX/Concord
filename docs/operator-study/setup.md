@@ -4,7 +4,9 @@ Moderator only. Rehearse both methods on a separate set of fixtures before a ses
 
 ## Install the local CLI
 
-Use a private, disposable Linux account with Git, Bash, Python 3.11 or 3.12, virtual environments, GNU `timeout` and a local filesystem. Use a clean, reviewed source checkout and a private temporary directory outside it. Keep personal files, credentials, shell recording, Git overrides and custom hooks out of this environment. Worktrees share Git metadata and the OS account. Read the [trust boundaries](../../SECURITY.md).
+Use a private, disposable account on Linux x86-64 with glibc 2.34 or newer, Git, Bash, CPython 3.11 or 3.12, virtual environments, GNU `timeout` and a local filesystem. Use a clean, reviewed source checkout and a private temporary directory outside it. Keep personal files, credentials, shell recording, Git overrides and custom hooks out of this environment. Worktrees share Git metadata and the OS account. Read the [trust boundaries](../../SECURITY.md).
+
+For a session with a reviewed preview wheel, follow the [release guide](../RELEASE.md) for that revision. Check the source ID and wheel digest against the build evidence. Set `wheel` to its absolute file path and substitute `python -m pip install --no-index --no-deps "$wheel"` for the source install below. Record the wheel digest with the CLI version. For a local rehearsal the source install may fetch build tools.
 
 Run from the checkout root. Stop on any unexpected output or error. Keep the printed source revision and tool versions for the moderator. The separate seed commit ID below is the fixture base to give the operator. Use `python3.11` in place of `python3.12` if needed.
 
@@ -26,7 +28,7 @@ cd "$study"
 concord --version
 ```
 
-Expect no paths from `git status --porcelain`. The install may fetch build tools. For an offline install, substitute the [reviewed local wheel](../QUICKSTART.md#install-the-preview) at the pip install step. No optional SDK, model, account or API key is needed. Run the exercises offline. Use only the generated repositories.
+Expect no paths from `git status --porcelain`. Compare `concord --version` to the [version for this checkout](../QUICKSTART.md#install-the-preview). No optional SDK, model, account or API key is needed. Run the exercises offline. Use only the generated repositories.
 
 ## Make the cases
 

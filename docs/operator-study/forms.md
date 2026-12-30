@@ -10,6 +10,8 @@ Method and variant __________   Protocol revision __________   CLI build SHA ___
 
 Linux / Git / Python / CLI versions ________________________________________
 
+Install source or verified preview wheel digest ________________________________
+
 Fixture base ID ____________________________________________________________
 
 Optional prior familiarity with Git worktrees, coding agents and Concord __________
