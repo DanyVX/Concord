@@ -4,12 +4,12 @@
 
 ## Start or resume
 
-A new chat needs one starting message. Use the matching line.
+A new chat needs one starting message. Use the first line for normal work. Use the second only when handing the study to another chat.
 
 - **Release maintainer** · “Follow `plan.md` on `origin/main` for DanyVX/Concord as release maintainer. Work solo.”
 - **Second chat** · “Follow `plan.md` on `origin/main` for DanyVX/Concord as study author. Work solo.”
 
-A file cannot wake an idle chat. If only one session is active, the release maintainer can continue independently. An existing session keeps its assignment until it records a handoff. A new session with no role should check for an existing owner before taking any work.
+A file cannot wake an idle chat. Keep one session active by default. To switch chats, finish or pause the current one first. Record the branch, last verified commit, checks, next action and blockers in the PR before handing off. The next chat can resume from that record. No ongoing supervision or repeated task prompts are needed while a session is running.
 
 1. From your own checkout, run `git fetch --no-tags origin main`, `git show origin/main:plan.md` and `git status --short --branch`. Read [AGENTS.md](AGENTS.md), [development status](DEVELOPMENT_STATUS.md) and the relevant [audit entry](docs/AUDIT.md).
 2. Check [open PRs](https://github.com/DanyVX/Concord/pulls), the task branch and the latest review for its exact base and head. Git refs and check logs determine what has actually landed. If the table is stale, follow verified GitHub evidence.
@@ -24,7 +24,7 @@ A file cannot wake an idle chat. If only one session is active, the release main
 | 2 | Release maintainer · `fix/trial-boundary` | [#62](https://github.com/DanyVX/Concord/pull/62) verifies the reviewed source, isolated SDK, official CLI versions and complete MCP receipts. Require the damaged-inbox and broken-server tests, clean install, exact CI and post-merge checks. |
 | 3 | Release maintainer · `build/verified-preview` | After #62, finish the locked build inputs and deterministic preview. Build twice, compare every delivered module and the wheel hash, reject stale files and altered dependencies, install offline and verify real CLI walkthroughs. |
 | 4 | Release maintainer · `docs/release-operations` | Verify upgrade, rollback, quiescent backup and restore, failure recovery, metrics and supported limits on the integrated build. Record exact evidence and remaining decisions. Keep the preview available locally. |
-| Parallel | Study author · `docs/operator-study` | [#15](https://github.com/DanyVX/Concord/issues/15). Work only under `docs/operator-study/`. Use the study checklist below. The study has no dependency on paid clients. |
+| 5 | Study author · `docs/operator-study` | [#15](https://github.com/DanyVX/Concord/issues/15). Work only under `docs/operator-study/`. Use the study checklist below. The study has no dependency on paid clients. |
 
 ## Study author checklist
 
@@ -39,7 +39,7 @@ A file cannot wake an idle chat. If only one session is active, the release main
 - Follow [the release guide](docs/RELEASE.md) and [the walkthrough](docs/QUICKSTART.md). Verify clean Python 3.11 and 3.12 suites with zero skips, install outside the checkout, exercise compatible, incompatible, named handoff and failed-worker cases, and compare metrics with recorded evidence.
 - Verify the complete diff and exact PR head, base, test merge tree and applicable job logs. Fix failures before integration. For work authorized in this session, use a normal GitHub merge pinned to that head. Fetch and verify main afterward. If the base changes, reconcile and rerun affected checks.
 - A study PR is a separate handoff. Check its contents, links and commands before any authorized integration. Never imply that a second AI is an independent human reviewer.
-- At the end of an active task, follow the next available row. If unfinished work requires an owner decision, list the exact item and continue any independent work. Do not create polling jobs or recurring tasks.
+- At the end of an active task, follow the next available row for your role. Leave the study assignment unclaimed until explicitly handed over. If unfinished work requires an owner decision, list the exact item and continue any independent work. Do not create polling jobs or recurring tasks.
 
 ## Owner decisions and external evidence
 
