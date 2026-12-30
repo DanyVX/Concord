@@ -1,0 +1,9 @@
+# Two local coding agents
+
+## Scope and verification
+
+**R10 · Local cooperation.** The [release queue](../plan.md#work-queue) starts from [main `eea1025`](https://github.com/DanyVX/Concord/commit/eea1025672ab73bc0d554f0a837226f823b9bf37). The existing [scripted handoff](../concord/demo.py) tests orchestration. The [authenticated trial](LIVE_TRIAL.md) requires separate permission and protected credentials. This example uses two real local coding models to solve a bounded problem without either hosted client. It leaves [#11](https://github.com/DanyVX/Concord/issues/11), [#15](https://github.com/DanyVX/Concord/issues/15) and [#18](https://github.com/DanyVX/Concord/issues/18) open.
+
+A sales agent and a door agent work in separate Git worktrees. One knows the number of seats per row and the other knows where ticket numbering starts. Each reads a local brief, reports its value through Concord's MCP server, receives the other value through a named handoff and writes a Python function. Sales issues a ticket from a one-based row and seat. The door locates the seat from the ticket. The local adapter handles transport, tests, file writes and commits. The models supply the decisions and expressions.
+
+Keep the runner, fixed fixture, validation and tests in `examples/` and `tests/`, with instructions here. Use installed Concord, explicit command and check approvals, reviewed local model files and no new mandatory dependencies. Reject missing reports, invalid values, unsafe expressions, changed weights and inconsistent receipts. Avoid an unrestricted shell or executing generated text. Verify two distinct scoped commits, observed process overlap, four sealed MCP exchanges, a passing detached integration, negative cases and unchanged source. Retain failures for inspection. Never publish or accept automatically.
