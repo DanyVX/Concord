@@ -1,5 +1,6 @@
 """Fixed local ticket fixture. With no arguments this is the pinned check."""
 import ast
+from contextlib import closing
 import hashlib
 import json
 import operator
@@ -157,7 +158,7 @@ def propose(role, stage, snapshot, path, digest):
                 if event["worker"] == role and event["kind"] == "handoff"
                 and event["payload"]["request_id"] == "brief"]
         values[role] = number(role, strict_json(own["message"])["value"])
-    with load_model(path, digest) as model:
+    with closing(load_model(path, digest)) as model:
         if stage == "brief":
             text = Path(role, "brief.txt").read_text()
             response = infer(text + " Answer with the decimal integer only.")

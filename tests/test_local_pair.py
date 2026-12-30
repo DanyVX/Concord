@@ -5,6 +5,7 @@ import copy
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 
 from examples import local_pair, seats
 
@@ -66,6 +67,23 @@ class SeatChecks(unittest.TestCase):
         for reports in ([], [valid, valid]):
             with self.assertRaises(ValueError):
                 seats.peer_value("sales", reports)
+
+    def test_inference_closes_plain_binding_on_both_outcomes(self):
+        with tempfile.TemporaryDirectory() as tmp, chdir(tmp):
+            Path("sales").mkdir()
+            Path("sales/brief.txt").write_text("One row has 12 seats.")
+            for response in ("12", "invalid"):
+                model = Mock(return_value={"usage": {"completion_tokens": 2},
+                                           "choices": [{"text": response}]})
+                with (patch.object(seats, "load_model", return_value=model),
+                      patch("importlib.metadata.version", return_value="0.3.19")):
+                    if response == "12":
+                        stats = seats.propose("sales", "brief", {}, None, "unused")
+                        self.assertEqual((stats["value"], stats["calls"]), (12, 1))
+                    else:
+                        with self.assertRaises(ValueError):
+                            seats.propose("sales", "brief", {}, None, "unused")
+                    model.close.assert_called_once_with()
 
     def test_repair_requires_a_model_answer(self):
         calls = []
