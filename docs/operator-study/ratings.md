@@ -38,7 +38,15 @@ Think about all tasks with this method. Rate each line from **0 to 100 in steps 
 
 ## Moderator scoring after collection
 
-Use a fresh copy per method. Keep raw item values. If any response is missing or outside its scale, mark that instrument incomplete and leave its total blank. Never infer a value from observed behavior.
+On the private copy, record how much of the method the person encountered. Count attempted tasks using the [outcome key](README.md#score-each-task). Flag partial exposure and protocol deviations when reporting ratings. Keep these separate from ratings after all seven tasks were attempted as assigned.
+
+Tasks attempted __________ / 7   Any deviation affecting the method ________________
+
+Score each instrument independently. Mark `not offered` or `declined` when known. Otherwise use `complete` only with one valid response per item, or `incomplete` for any missing, ambiguous or invalid response. SUS accepts integers 1–5. TLX accepts 0–100 in steps of 5. Keep raw responses. Leave the total blank unless complete. Never impute, average a subset or discard the other valid scale.
+
+SUS status __________   Missing or invalid item numbers ______________________
+
+TLX status __________   Missing or invalid dimensions ________________________
 
 - **SUS** __________ / 100. For odd items subtract 1 from the rating. For even items subtract the rating from 5. Sum the ten contributions and multiply by 2.5. Higher scores indicate greater perceived usability. This score is not a percentage.
 - **Raw TLX** __________ / 100. Take the arithmetic mean of the six ratings, keeping the performance direction as shown. Higher scores indicate greater perceived workload. This plain-text adaptation uses no pairwise weighting. Keep the dimensions available separately.
