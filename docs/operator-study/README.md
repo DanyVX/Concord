@@ -63,4 +63,6 @@ For each serious finding, record impact, reproduction on a disposable fixture, a
 
 **Technical rehearsal, separate from study records.** On the `0.1.0a3.dev0` preview, both methods and both variants ran on disposable repositories with Python 3.11 and 3.12. The stopped cases retained both edits. The mismatches failed the check after clean merges. The passing cases refused a worker ID and created a local branch for the checked commit. Fixture `main` stayed unchanged. No provider steps ran.
 
+**[Scoring review OS-15B](https://github.com/DanyVX/Concord/pull/64#issuecomment-8227376687).** At study revision `79d5ec2` and main `eea1025`, one outcome label mixed success with assistance. A missing time or an interruption could change who counted as completing a task. Keep outcome, help and eligibility separate in this guide, the forms and the ratings sheet. Rehearse both orders privately with missing and interrupted observations. Check that each retained task has one outcome, each omitted comparison has a reason and missing values never become zeros.
+
 Recheck the same cases on the exact build chosen for sessions. Record link, blank form, scope and regression checks with the build and PR revisions in the [study PR](https://github.com/DanyVX/Concord/pull/64). Only the release maintainer handles integration.
