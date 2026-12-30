@@ -2,6 +2,9 @@
 
 Read this file, docs/REVAMP.md, docs/AUDIT.md, docs/DECISIONS.md, DEVELOPMENT_STATUS.md and the relevant requirements, architecture, HCI and security documents before changing anything. Work only in the active authorized sector. The owner delegates routine engineering decisions, not paid execution, credential provisioning, licensing, destructive operations or claims unsupported by evidence.
 
+## Current work queue
+Read [plan.md](plan.md) from the current main branch before starting or resuming the recovery effort. Run one agent per active conversation without delegated helpers. The release maintainer owns integration and shared status. The separate study author uses only the assigned directory and records the plan and evidence there for the maintainer to incorporate. Check live refs and scoped PRs first.
+
 ## Before editing
 - Fetch the actual main and candidate refs; record exact base SHA, existing behavior, tests and applicable limitations.
 - Create or use a sector-specific issue and branch. Record change IDs, problem, proposed solution, affected paths, alternatives, risks, and measurable acceptance criteria before editing. If scope must change, amend the plan first.
