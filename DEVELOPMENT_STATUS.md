@@ -1,6 +1,8 @@
 # Development status
 
-## Recovery candidate · 29 December 2026
+## Recovery and release preparation · 30 December 2026
+
+Start with the [shared work plan](plan.md) for current assignments, continuation instructions and owner-only decisions.
 
 [Recovery roadmap](docs/ROADMAP.md#recovery-work-from-the-29-december-2026-assessment) for the cooperative CLI. The records below describe earlier assignments. [#49](https://github.com/DanyVX/Concord/issues/49) governs the separate documentation work. This branch grants no merge, release or automatic takeover.
 

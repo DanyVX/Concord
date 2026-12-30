@@ -100,6 +100,14 @@ def reviewed_source(expected):
         raise mismatch
     if not matches(Path(concord.__file__).parent) or not matches(isolated_package()):
         raise BoardError("TRIAL_INSTALL_MISMATCH", "Reinstall the exact reviewed checkout and MCP extra in a clean environment.")
+    # Metadata can survive a damaged SDK install. Exercise the actual server
+    # factory only after verifying the isolated Concord sources.
+    try:
+        _probe([sys.executable, "-I", "-B", "-c",
+                "from concord.mcp_server import make_server\n"
+                "make_server('unused-checkpoint.sqlite3')"])
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise BoardError("TRIAL_INSTALL_MISMATCH", "Cannot start the MCP adapter. Reinstall the reviewed MCP extra.") from exc
     return expected
 
 
@@ -223,6 +231,8 @@ def verify_committed_results(repo, result, decisions):
 
 def verify_mcp_exchanges(run, events):
     """Reconcile four sealed tool exchanges with the already validated event sequence."""
+    if any(e["seq"] != index for index, e in enumerate(events, 1)):
+        raise BoardError("LIVE_GATE_FAILED", "Tool evidence requires the complete ordered board history.")
     by_seq = {e["seq"]: e for e in events}
     pending = {(worker, step) for worker in ("alpha", "beta") for step in (0, 1)}
     for event in events:
@@ -237,7 +247,7 @@ def verify_mcp_exchanges(run, events):
             raise BoardError("LIVE_GATE_FAILED", "Missing adjacent tool report.")
         report = {"kind": prior["kind"], "message": prior["payload"]["message"],
                   "request_id": prior["payload"]["request_id"]}
-        Checkpoint(run / "checkpoints" / name / f"{step}.sqlite3").verify_mcp_report(name, row, report)
+        Checkpoint(run / "checkpoints" / name / f"{step}.sqlite3").verify_mcp_report(name, row, report, events)
         pending.remove((name, step))
     if pending:
         raise BoardError("LIVE_GATE_FAILED", "Missing tool exchange.")

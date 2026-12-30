@@ -155,11 +155,19 @@ class Checkpoint:
             if json.dumps(frozen.get("required_handoffs"), sort_keys=True) != json.dumps(handoffs, sort_keys=True):
                 raise _invalid()
 
-    def verify_mcp_report(self, worker, observation, report):
+    def verify_mcp_report(self, worker, observation, report, board_events):
         """For the opt-in trial, require one tool report after reading the full page set."""
         with self._receipt(worker, observation) as (db, row, frozen):
             if ("mcp_reads" not in row.keys() or type(row["mcp_reads"]) is not int
                     or not row["mcp_reads"] == row["reads"] > 0 or row["read_cursor"] != frozen["revision"]):
+                raise _invalid()
+            # Compare the trial's complete frozen input with the original board
+            # slice. An outbox receipt alone cannot attest what was delivered.
+            start, end = frozen["after"], frozen["revision"]
+            if end > len(board_events) or db.execute("SELECT count(*) FROM inbox").fetchone()[0] != end - start:
+                raise _invalid()
+            events = self._events(db, frozen, start, end)
+            if json.dumps(events, sort_keys=True) != json.dumps(board_events[start:end], sort_keys=True):
                 raise _invalid()
             records = db.execute("SELECT kind,message,request_id,mcp_read_cursor FROM reports LIMIT 2").fetchall()
             if len(records) != 1 or dict(records[0]) != {**report, "mcp_read_cursor": frozen["revision"]}:

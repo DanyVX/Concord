@@ -92,7 +92,8 @@ class CheckpointTests(unittest.TestCase):
                 observation = {"snapshot_after": page["after"], "snapshot_revision": page["revision"],
                                "snapshot_cursor": page["cursor"], "read_calls": reads}
                 with self.assertRaises(BoardError):
-                    cp.verify_mcp_report("alpha", observation, reports[0])
+                    cp.verify_mcp_report("alpha", observation, reports[0],
+                                         self.board.checkpoint_snapshot("alpha")["events"])
 
     def test_real_stdio_mcp_roundtrip(self):
         async def exercise():
@@ -491,6 +492,30 @@ asyncio.run(receive())
             with self.assertRaises(BoardError):
                 verify_mcp_exchanges(run, changed)
             with sqlite3.connect(run / "checkpoints/alpha/1.sqlite3") as db:
+                saved = db.execute("SELECT seq,event FROM inbox ORDER BY seq").fetchall()
+                peer, = [(seq, json.loads(raw)) for seq, raw in saved
+                         if json.loads(raw)["kind"] == "decision_proposal" and json.loads(raw)["worker"] == "beta"]
+                seq, proposal = peer
+                proposal["payload"]["message"] = "PRIVATE"
+                for sql, params in (
+                    ("UPDATE inbox SET event=? WHERE seq=?", (json.dumps(proposal), seq)),
+                    ("UPDATE inbox SET event='{}' WHERE seq=?", (seq,)),
+                    ("DELETE FROM inbox WHERE seq=?", (seq,)),
+                    ("DELETE FROM inbox", ()),
+                    ("INSERT INTO inbox VALUES (9999, '{}')", ()),
+                ):
+                    with self.subTest(sql=sql):
+                        db.execute(sql, params)
+                        db.commit()
+                        try:
+                            with self.assertRaises(BoardError) as error:
+                                verify_mcp_exchanges(run, events)
+                            self.assertNotIn("PRIVATE", str(error.exception))
+                        finally:
+                            db.execute("DELETE FROM inbox")
+                            db.executemany("INSERT INTO inbox VALUES (?,?)", saved)
+                            db.commit()
+                        verify_mcp_exchanges(run, events)
                 db.execute("UPDATE reports SET mcp_read_cursor=NULL")
             with self.assertRaises(BoardError):
                 verify_mcp_exchanges(run, events)
