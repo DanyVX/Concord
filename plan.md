@@ -1,68 +1,51 @@
-# Concord work plan
+# Concord release plan
 
-**Work solo. Do not spawn helpers or start another session.** Use the first unfinished task assigned to your session below. Continue through implementation, tests, review and handoff without asking the owner to choose routine steps. Stop at an explicit decision or when no work remains in your scope.
+**One maintainer owns the queue, implementation, verification and integration.** The owner reassigned both former sessions to that maintainer on 30 December 2026. Work solo. The two agents in the first milestone are workers inside Concord, separate from the maintainer.
 
-## Start or resume
-
-For a new chat, send one line. Use the first for normal work and the second only for the study. In a chat that already knows its role, “Continue from plan.md” is enough.
-
-- **Release maintainer** · “Follow `plan.md` on `origin/main` for DanyVX/Concord as release maintainer. Work solo.”
-- **Second chat** · “Follow `plan.md` on `origin/main` for DanyVX/Concord as study author. Work solo.”
-
-A file cannot wake an idle chat. Keep one session active by default. To switch chats, finish or pause the current one first. Sessions cannot see each other's private conversations or local edits.
-
-1. From your own checkout, run `git fetch --no-tags origin main`, `git show origin/main:plan.md` and `git status --short --branch`. Read [AGENTS.md](AGENTS.md), [development status](DEVELOPMENT_STATUS.md) and the relevant [audit entry](docs/AUDIT.md).
-2. Check [open PRs](https://github.com/DanyVX/Concord/pulls) and [remote branches](https://github.com/DanyVX/Concord/branches) for the exact branch in the queue. Compare the PR's base, head, latest review and CI. Git refs and logs determine what landed.
-3. Pick the first unfinished item for your role. Continue until it passes its exit checks or is blocked. Never share a writable checkout, overwrite another session's changes or force-push.
-
-## How each chat sees current work
-
-**The branch reserves the task. The draft PR shows progress.** This file changes at integration milestones. To find the latest update between milestones, read the top of the matching PR.
-
-- **Claim** a new task by creating its named branch on GitHub from the verified main commit before editing. If creation fails or the branch already exists, fetch again and inspect it. A branch without a PR is reserved. Never create a competing branch for the same work.
-- **Record** the scoped plan in the first commit, push it and open one draft PR. Put this block at the top of its description. Replace the values at each milestone, failed check, pause and handoff. Use public-safe details only.
-- **Resume** work you already own. A different chat may take over only after an explicit handoff or owner reassignment. Fetch the named branch, compare the recorded head, then update the owner and state before editing. A quiet chat or a stale timestamp gives no permission to take over.
-- **Finish** by checking the remote head, recording the evidence and naming the next action. Only the release maintainer integrates authorized work and updates this queue. A merged PR means the branch's work landed. Check the main run separately. A closed, unmerged PR needs investigation.
-
-```text
-Owner       role and short session label
-State       In progress | Blocked | Ready for handoff | Ready for review
-Scope       branch, issue and files being changed
-Revision    main base and last pushed head
-Verified    last tested commit, checks and evidence links
-Next        one concrete action and any blocker
-```
-
-Refresh before resuming, changing scope or merging. No background monitoring. If another session owns the only available work, stop.
+**First priority · two real coding agents by 31 December 2026, 16:39 UTC.** Use local inference on a disposable repository. No paid calls without separate, explicit owner approval. Do not assume a client, subscription or key provides free inference. Keep the current cooperative Linux CLI in scope.
 
 ## Work queue
 
-| Order | Owner and branch | Work and exit condition |
+Start at the first unfinished row. If a prerequisite blocks part of a row, record the blocker and continue the available work. Read the linked PR for changes since the last integration.
+
+| Order | Work | Exit evidence |
 | --- | --- | --- |
-| 1 | Release maintainer | **Landed** through [#61](https://github.com/DanyVX/Concord/pull/61). All #54–60 heads are in [main](https://github.com/DanyVX/Concord/commit/afd1a2f0f68f1d6dcbed6c5ee695eb6fbfebbfee). [Core checks](https://github.com/DanyVX/Concord/actions/runs/52636376722) passed 202 tests per Python version. |
-| 2 | Release maintainer · `fix/trial-boundary` | **Landed** in [#62](https://github.com/DanyVX/Concord/pull/62). [Main](https://github.com/DanyVX/Concord/commit/5977954cc12b1369033a64a98f214394e6092618) matches the [tested tree](https://github.com/DanyVX/Concord/actions/runs/52681882682). Source, isolated SDK, CLI versions and complete MCP receipts passed credential-free checks. |
-| 3 | Release maintainer · `build/verified-preview` | [Preview build and operations PR](https://github.com/DanyVX/Concord/pulls?q=is%3Apr+head%3Abuild%2Fverified-preview). Require two identical verified builds, checked dependencies, an offline install and four real CLI walkthroughs. The [operations guide](docs/RELEASE.md#back-up-and-restore-a-stopped-run) travels with the wheel changes. |
-| 4 | Same maintainer · same PR | After merge, verify the exact main wheel against CI, run recovery and controls, check metrics and supported limits, and preserve a tested local kit. Record the main SHA and result with the PR evidence. No separate documentation branch is needed. |
-| 5 | Study author · `docs/operator-study` | [#15](https://github.com/DanyVX/Concord/issues/15). Check the [study PR](https://github.com/DanyVX/Concord/pulls?q=is%3Apr+head%3Adocs%2Foperator-study). Work only under `docs/operator-study/` after a handoff. Follow the study checklist below. |
+| 1 | [Local agent pair](https://github.com/DanyVX/Concord/pulls?q=is%3Apr+head%3Afeat%2Flocal-agent-pair) · `feat/local-agent-pair` | Run two independent model workers under Concord. Verify overlap, a peer-dependent code change in each scope, both commits, a passing combined check and unchanged source. Follow the [proof below](#first-demonstration). |
+| 2 | Recover [#65](https://github.com/DanyVX/Concord/pull/65) · `release/local-readiness` | Recover available commits first. Complete safe startup, termination, offline installation, diagnostics and installed MCP verification from the [R8 plan](https://github.com/DanyVX/Concord/blob/c2cd05b8839eb030a9532191af157c400fcb03ee/docs/AUDIT.md#r8--local-release-readiness). Test the exact installed artifact on Python 3.11 and 3.12. |
+| 3 | Finish [#64](https://github.com/DanyVX/Concord/pull/64) · `docs/operator-study` | Rehearse the [study checklist](#study-author-checklist) against the release build. Fix discrepancies, review and integrate each scoped change. |
+| 4 | Freeze a release candidate | Audit [requirements](docs/REQUIREMENTS.md), [security](SECURITY.md), recovery and known limits. Verify clean install, upgrade, rollback, full regression checks and the pair on the same candidate. Record the revision, artifact digests, open findings and retests. |
+| 5 | [Authenticated trial #11](https://github.com/DanyVX/Concord/issues/11) and [human evaluation #15](https://github.com/DanyVX/Concord/issues/15) | Obtain the separate approvals below. Verify the named clients and collect independent human evidence. Fix critical findings, retest and repeat affected checks on any revised candidate. |
+| 6 | [Comparative evaluation #18](https://github.com/DanyVX/Concord/issues/18) | After #11 and #15, freeze tasks, measures, budget and acceptance criteria with the owner. Compare sequential work, ordinary worktrees and Concord on equivalent tasks. Report correctness, failures, interventions, elapsed time, cost and uncertainty, including unfavorable results. |
+| 7 | Stable release | Resolve remaining blockers. Verify the final revision, installation instructions, release notes, rollback and checksums. Obtain owner decisions on version, license, distribution and publication. After approved publication, verify a fresh install from the delivered artifact. |
 
-## Study author checklist
+## First demonstration
 
-- Start from current main on the assigned branch. Record the base SHA, scope, design and checks in `docs/operator-study/README.md` before filling out the kit. Keep this assignment's notes there and in the draft PR. The release maintainer handles shared continuity files.
-- Follow [the formative protocol](docs/HCI.md). Prepare voluntary consent and withdrawal wording, a facilitator guide, participant instructions, a counterbalanced manual Git worktree comparison, and blank forms. Cover onboarding, diagnosis, pause, stop, recovery and exact-commit review.
-- Include success criteria, errors, elapsed time, assistance, workload, SUS and limitations. Check commands on disposable repositories and verify relative links. Use no real participant data. Leave examples clearly separate from observations.
-- Update the draft PR against main with the checks, unresolved questions and next action. No runtime, policy, workflow or shared-file edits. Do not recruit, send messages, collect responses or merge. Stop after handoff unless the PR needs a correction.
+1. Establish the starting point and keep the source clean. Use reviewed, locally stored model weights and a local runtime. Record the model identities, digests, runtime version and code revision. Keep weights, caches and raw transcripts out of Git.
+2. Have the workers infer their own solutions in distinct Git worktrees. Require both to exchange untrusted reports through Concord and use the peer's actual output. Bound commands, inputs and time. Never run model-generated shell instructions. Keep check code outside worker control.
+3. Inspect the run evidence, two scoped diffs and commits, observed process overlap and the checked detached integration ID. Include a negative case that fails closed if peer evidence is wrong or missing. Preserve failures. Leave publication and acceptance to explicit review.
+4. Deliver repeatable instructions and a concise evidence record. Identify shared models, constrained actions and other limits. Scripted fixtures alone cannot pass this milestone. A local demonstration leaves the authenticated Codex and Claude gate and performance claims open.
+
+## Starting evidence
+
+[Main `eea1025`](https://github.com/DanyVX/Concord/commit/eea1025672ab73bc0d554f0a837226f823b9bf37) includes [#61](https://github.com/DanyVX/Concord/pull/61), [#62](https://github.com/DanyVX/Concord/pull/62) and [#63](https://github.com/DanyVX/Concord/pull/63). The [core checks](https://github.com/DanyVX/Concord/actions/runs/52682967558) passed 217 tests per supported Python. [Walkthroughs](https://github.com/DanyVX/Concord/actions/runs/52682967604) and [overhead checks](https://github.com/DanyVX/Concord/actions/runs/52682967612) passed on the engineering preview. At reassignment, #65 had only a planning commit (`c2cd05b`) on GitHub. The [study draft](https://github.com/DanyVX/Concord/actions/runs/52793055451) was at `8b2b118`. Verify live refs before relying on any of these records.
+
+## How each chat sees current work
+
+- Resume with “Follow `plan.md` on `origin/main` as the sole release maintainer.” Fetch main and task refs. Read [AGENTS.md](AGENTS.md), [development status](DEVELOPMENT_STATUS.md), the relevant [audit entries](docs/AUDIT.md), open PRs, reviews and CI. Check the working tree before editing.
+- Claim a new scoped branch from verified main before editing. Resume an existing assignment on its own branch. Preserve other work, inspect unexpected changes and never force-push. A branch without a PR is reserved. Reassignment requires an explicit owner instruction.
+- Record the scope, risks and tests first. Use one draft PR per change. Keep its work record current with owner, state, scope, exact base and head, verified evidence, blockers and next action. Put the final SHA outside its own commit. Maintain this queue at integration milestones. No recurring jobs.
 
 ## Release maintainer checklist
 
-- Use one scoped branch per change. Preserve the user's files. Reproduce runtime problems, add regression tests first, then repair. Run targeted checks while iterating. Reuse valid evidence for unchanged revisions.
-- Follow [the release guide](docs/RELEASE.md) and [the walkthrough](docs/QUICKSTART.md). Verify clean Python 3.11 and 3.12 suites with zero skips, install outside the checkout, exercise compatible, incompatible, named handoff and failed-worker cases, and compare metrics with recorded evidence.
-- Verify the complete diff and exact PR head, base, test merge tree and applicable job logs. Fix failures before integration. For work authorized in this session, use a normal GitHub merge pinned to that head. Fetch and verify main afterward. If the base changes, reconcile and rerun affected checks.
-- A study PR is a separate handoff. Check its contents, links and commands before any authorized integration. Never imply that a second AI is an independent human reviewer.
-- At the end of an active task, follow the next available row for your role. Leave the study assignment unclaimed until explicitly handed over. If unfinished work requires an owner decision, list the exact item and continue any independent work. Do not create polling jobs or recurring tasks.
+- Reproduce defects, add regression tests first and review the full diff. For documentation changes, verify links, claims and commands. Follow the [release guide](docs/RELEASE.md) and [walkthrough](docs/QUICKSTART.md). Check both supported Python versions with zero skips. Reuse valid evidence for unchanged revisions.
+- Check the PR head, base, test merge tree and actual job logs. If the base changes, reconcile and repeat affected checks. For authorized integration, use a normal PR merge pinned to the reviewed head. Verify main afterward. Never claim independent review from an author check. Product workers never push or merge.
+
+## Study author checklist
+
+Keep the kit under `docs/operator-study/`. Follow the [formative protocol](docs/HCI.md#deferred-external-study-6b). Check consent, withdrawal, matched tasks, blank forms, timing, errors, assistance, workload and SUS. Rehearse both methods and variants on disposable fixtures, including foreground Git interrupts, pause, recovery, failed checks and exact-commit review. Keep synthetic checks private and separate from observations.
 
 ## Owner decisions and external evidence
 
-- Keep the engineering preview local. No paid API or model commands, client authentication, credentials in chat or source, live workflow dispatch, changes to owner settings, destructive cleanup, license selection, public package publication or release tags.
-- Keep older proposals [#50](https://github.com/DanyVX/Concord/pull/50), [#51](https://github.com/DanyVX/Concord/pull/51), [#52](https://github.com/DanyVX/Concord/pull/52) and [#53](https://github.com/DanyVX/Concord/pull/53) separate. The [engine tracker](https://github.com/DanyVX/Concord/issues/45) remains paused.
-- The owner controls [branch and environment protections](SECURITY.md). [#11](https://github.com/DanyVX/Concord/issues/11) needs a separately authorized authenticated trial and spend controls. [#15](https://github.com/DanyVX/Concord/issues/15) needs consenting Git users and independent security and accessibility review. [#18](https://github.com/DanyVX/Concord/issues/18) needs an approved comparison protocol, resources, real results and a licensing and distribution decision.
-- Do not close these gates based on scripts, AI review or a green build. Product workers never push or merge. This checklist records the active assignment and grants no additional permissions.
+- No purchases, billable model commands, authentication, live workflow dispatch or changes to repository settings without specific authorization. The owner controls [branch and environment protections](SECURITY.md). Follow the [live trial safeguards](docs/LIVE_TRIAL.md) with protected credentials, spend controls and reviewed main. Never put credentials in chat or Git.
+- No recruitment, participant contact or data collection without authorization. #15 needs consenting Git users and independent security, HCI and accessibility review. Keep #11, #15 and #18 open until their evidence requirements are met. Do not select a license, tag a release or publish packages without owner approval.
+- Leave [#50](https://github.com/DanyVX/Concord/pull/50), [#51](https://github.com/DanyVX/Concord/pull/51), [#52](https://github.com/DanyVX/Concord/pull/52) and [#53](https://github.com/DanyVX/Concord/pull/53) untouched. [Engine expansion #45](https://github.com/DanyVX/Concord/issues/45) remains paused.
