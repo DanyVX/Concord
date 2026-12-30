@@ -15,7 +15,7 @@ from .board import Board, BoardError, scopes_for
 from .workspaces import ENV_KEYS, GIT_CHILD_ENV, WorkspaceManager, SHA, IDENT, repository_lock
 from .checkpoint import Checkpoint
 from .contracts import descriptor_digest, reviewed_source, save_run
-from .evidence import lock_file, strict_json
+from .evidence import lock_file, resolved_path, strict_json
 from .providers import preflight, provider_argv, provider_environment
 from .planning import compile_handoffs, validate_plan, review_plan  # legacy validate_plan import remains supported
 
@@ -30,7 +30,7 @@ def _runtime_write(cursor, expected=1):
 class RunState:
     """Separate durable control/status DB; one writer supervisor, many CLI clients."""
     def __init__(self, root):
-        self.root = Path(root).resolve()
+        self.root = resolved_path(root)
         self.path = self.root / "runtime.sqlite3"
 
     @contextmanager
@@ -330,7 +330,7 @@ def supervise(plan, root, *, allow_provider=False, expect_plan=None):
         raise BoardError('PLAN_CHANGED', 'The manifest or pinned base changed since review. Run plan again before approving.')
     preflight(plan, allow_provider)
     handoffs = compile_handoffs(plan)
-    root = Path(root).resolve()
+    root = resolved_path(root, output=True)
     manager = WorkspaceManager(plan["repository"], root / "worktrees", plan["run_id"], base_sha=preview["base"])
     if root == manager.repository or root in manager.repository.parents or manager.repository in root.parents:
         raise BoardError("INVALID_ROOT", "Run directory must be separate from the source repository.")
@@ -341,7 +341,7 @@ def supervise(plan, root, *, allow_provider=False, expect_plan=None):
 def _run(plan, root, manager, preview, handoffs):
     reviewed_source(manager, preview)
     if not root.exists():
-        manager.check_run_directory(root)
+        manager.check_run_directory(root, [w["id"] for w in plan["workers"]])
     try:
         root.mkdir(mode=0o700, parents=True, exist_ok=False)
     except FileExistsError as exc:

@@ -8,6 +8,7 @@ import re
 import subprocess
 
 from .board import BoardError, normalize
+from .evidence import resolved_path
 
 SHA = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
 IDENT = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -161,14 +162,26 @@ class WorkspaceManager:
             raise BoardError("INVALID_COMMIT", "The base must identify a commit, not a tag or another object.")
         self.base_sha = base_sha
 
-    def check_run_directory(self, root):
-        """A linked source must not put run artifacts in a sibling checkout."""
+    def check_run_directory(self, root, workers=()):
+        """Check every destination under the repository lock before creating run state."""
+        planned = [("refs/heads/" + self.workspace(w).branch).encode("ascii") for w in workers]
+        planned.append(("refs/heads/concord-review/" + self.run_id).encode("ascii"))
+        # Git includes packed refs. An unborn branch can also be held by another worktree.
+        occupied = set(_git(self.repository, "for-each-ref", "--format=%(refname)",
+                            "refs/heads/concord", "refs/heads/concord-review").stdout.splitlines())
         listing = _git(self.repository, "worktree", "list", "--porcelain", "-z").stdout
         for field in listing.split(b"\0"):
             if field.startswith(b"worktree "):
-                checkout = Path(os.fsdecode(field[len(b"worktree "):])).resolve()
+                checkout = resolved_path(os.fsdecode(field[len(b"worktree "):]))
                 if checkout == root or checkout in root.parents or root in checkout.parents:
                     raise BoardError("INVALID_ROOT", "Choose a run directory outside every checkout of this repository.")
+            elif field.startswith(b"branch "):
+                occupied.add(field[len(b"branch "):])
+        for ref in planned:
+            if any(other == ref or other.startswith(ref + b"/") or ref.startswith(other + b"/")
+                   for other in occupied):
+                raise BoardError("BRANCH_EXISTS", "A worker or review branch conflicts with an existing branch. "
+                                 "Inspect the previous run or choose another run ID.")
 
     def workspace(self, worker):
         worker = _identifier(worker)

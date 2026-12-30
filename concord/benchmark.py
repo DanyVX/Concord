@@ -2,7 +2,6 @@
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
-from pathlib import Path
 import platform
 import random
 import statistics
@@ -11,6 +10,7 @@ import sys
 import time
 
 from .board import BoardError
+from .evidence import resolved_path
 from .contracts import blob
 from .integration import check_command, integrate
 from .supervisor import ENV_KEYS, supervise
@@ -166,7 +166,7 @@ def summarize(rows):
 
 def run_smoke(root,*,seed=2026,repetitions=1):
     blocks=schedule(seed,repetitions)
-    root=Path(root).resolve()
+    root = resolved_path(root, output=True)
     try:
         root.mkdir(mode=0o700,parents=True,exist_ok=False)
     except FileExistsError as exc:

@@ -2,13 +2,12 @@
 from contextlib import closing
 from datetime import datetime, timezone
 import re
-from pathlib import Path
 import sqlite3
 
 from .board import BoardError, REPORT_TYPES, board_revision, event_payload
 from .contracts import load_run
 from .diagnostics import explain
-from .evidence import read_evidence
+from .evidence import read_evidence, resolved_path
 from .integration import checked_result, context, source_current, verify_review_tree
 from .planning import review_plan as review_plan  # legacy public import
 from .workspaces import IDENT, SHA, _git, _line
@@ -17,7 +16,7 @@ from .workspaces import IDENT, SHA, _git, _line
 def activity(root, after=0, limit=20, *, details=False):
     if type(after) is not int or not 0 <= after <= 2**63-1 or type(limit) is not int or not 1 <= limit <= 100:
         raise BoardError("INVALID_CURSOR", "Use a nonnegative cursor and a limit from 1 to 100.")
-    path = Path(root).resolve() / "board.sqlite3"
+    path = resolved_path(root) / "board.sqlite3"
     if path.is_symlink() or not path.is_file():
         raise BoardError("BOARD_MISSING", "No board is available yet. Inspect run status; no database was created.")
     with closing(sqlite3.connect(path.as_uri()+"?mode=ro", uri=True, timeout=5)) as db:
@@ -105,7 +104,7 @@ def integration_view(root, meta, state):
 
 def inspect_run(root, *, include_metrics=False):
     from .supervisor import RunState
-    root=Path(root).resolve()
+    root = resolved_path(root)
     data = RunState(root).snapshot(include_metrics=include_metrics)
     data["observed_at"]=datetime.now(timezone.utc).isoformat()
     for worker in data["workers"]:

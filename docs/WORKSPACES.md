@@ -30,5 +30,13 @@ Concord takes an exclusive, nonblocking Linux `flock` on the repository's Git co
 
 This lock coordinates these foreground operations only. Low-level `WorkspaceManager` calls, manual Git commands, background services and other tools can ignore it. Use a trusted local filesystem with working advisory locks. Keep administration quiescent. Concord suppresses automatic Git maintenance for its children through process-local Git configuration. It never edits maintenance settings in the source. Schedule any needed repository maintenance separately.
 
+## Safe startup
+
+Choose a fresh run ID and output directory. Before creating new run files, Concord holds the common-directory lock and checks every planned `concord/<run>/<worker>` and `concord-review/<run>` name. A matching branch, an enclosing branch or a branch below a planned name produces `BRANCH_EXISTS`. This also covers packed branches and branch names currently held in linked worktrees. Similar names separated by a hyphen are allowed. A plan can still be inspected after a run.
+
+Choose a different ID and review the new fingerprint when names conflict. Preserve existing refs and worktrees. A noncooperating writer can still change a ref later. Git checks creation again, and a late failure may leave partial work. Inspect it with `concord recover` before making any new attempt.
+
+New demo, benchmark and run directories cannot be links. Parent links to existing directories are supported. For `REDIRECTED_OUTPUT` choose a fresh destination with intact parents. For `INVALID_PATH` check path permissions and link loops. An existing run directory stays available for inspection.
+
 ## Verification
 Run `python -m unittest discover -s tests -v` and `python -m examples.workspace_demo` at the repository root. CI runs both on Python 3.11 and 3.12 with Git installed. No provider credentials required.
