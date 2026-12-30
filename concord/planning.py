@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .board import BoardError, scopes_for, overlaps, MAX_WORKERS
 from .contracts import validate_specs, pins
+from .evidence import resolved_path
 from .providers import validate_provider_step
 from .workspaces import _identifier, _git, _head, _line
 
@@ -107,7 +108,7 @@ def validate_plan(plan):
 def review_plan(plan):
     """Inspect real repository and pinned inputs without creating workspaces."""
     validate_plan(plan)
-    repo = Path(plan["repository"]).resolve()
+    repo = resolved_path(plan["repository"])
     if not repo.is_dir():
         raise BoardError("INVALID_REPOSITORY", "Choose an existing Git repository root.")
     if Path(_line(repo, "rev-parse", "--show-toplevel")).resolve() != repo:

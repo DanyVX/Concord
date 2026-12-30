@@ -14,14 +14,14 @@ from .board import Board, BoardError
 from .checkpoint import Checkpoint
 from .planning import compile_handoffs
 from .contracts import blob, digest, load_run, verify_pins
-from .evidence import lock_file, read_evidence, write_evidence
+from .evidence import lock_file, read_evidence, resolved_path, write_evidence
 from .workspaces import (GIT_CHILD_ENV, WorkspaceManager, Workspace, SHA, _git,
                          _head, _line, _common, repository_lock)
 
 
 @contextmanager
 def locked(root):
-    root = Path(root).resolve()
+    root = resolved_path(root)
     if not (root / "run.json").is_file():
         raise BoardError("RUN_MISSING", "Run descriptor missing. Start a new approved run.")
     from .supervisor import RunState

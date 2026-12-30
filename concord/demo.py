@@ -1,9 +1,9 @@
 """Create a new disposable example repository and human-reviewable plan."""
 import json
-from pathlib import Path
 import sys
 
 from .board import BoardError
+from .evidence import resolved_path
 from .workspaces import _git, _head
 
 
@@ -39,7 +39,7 @@ def _handoff_step(scope, incompatible):
 
 
 def prepare_demo(root, *, incompatible=False, handoff=False):
-    root=Path(root).resolve()
+    root = resolved_path(root, output=True)
     try:
         root.mkdir(mode=0o700,parents=True,exist_ok=False)
     except FileExistsError as exc:

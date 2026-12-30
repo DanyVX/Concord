@@ -26,6 +26,22 @@ def strict_json(text):
         raise ValueError("Excessive nesting") from exc
 
 
+def resolved_path(value, *, output=False):
+    """Reject redirected new outputs, while allowing existing directory aliases."""
+    from .board import BoardError
+
+    path = Path(value)
+    try:
+        if output and (path.is_symlink() or any(
+                parent.is_symlink() and not parent.is_dir() for parent in path.parents)):
+            raise BoardError("REDIRECTED_OUTPUT", "Choose a new directory without a link at the destination "
+                             "or a broken link in its parents. No target was created.")
+        return path.resolve()
+    except (OSError, RuntimeError) as exc:
+        # Python 3.11 and 3.12 use RuntimeError for symlink loops in resolve().
+        raise BoardError("INVALID_PATH", "Check the path, directory permissions and symbolic links.") from exc
+
+
 def read_evidence(path):
     """Run descriptors and outcomes are small regular JSON objects, never links."""
     from .board import BoardError
