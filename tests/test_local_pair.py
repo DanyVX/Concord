@@ -85,6 +85,15 @@ class SeatChecks(unittest.TestCase):
                             seats.propose("sales", "brief", {}, None, "unused")
                     model.close.assert_called_once_with()
 
+    def test_prompt_examples_follow_the_actual_handoff(self):
+        for role, example in [("sales", "issue(2, 1) == 424"), ("doors", "locate(424) == (2, 1)")]:
+            calls = []
+            with self.assertRaises(ValueError):
+                seats.solve(role, 9, 415, lambda p: calls.append(p) or "bad")
+            self.assertIn(example, calls[0])
+            self.assertIn("415", calls[0])
+            self.assertNotIn("101", calls[0])
+
     def test_repair_requires_a_model_answer(self):
         calls = []
         def attempt(prompt):

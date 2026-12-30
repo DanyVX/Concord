@@ -93,15 +93,21 @@ def peer_value(role, reports):
 
 
 def solve(role, width, first, infer):
-    target = ("Given row and seat, return the ticket number as a single integer."
+    target = (f"Implement issue(row, seat). Return a single integer. Start with ticket {first}, "
+              f"count {width} tickets per prior row, then count the prior seats in this row. "
+              f"Examples: issue(1, 1) == {first}, issue(1, 2) == {first + 1}, "
+              f"issue(2, 1) == {first + width}."
               if role == "sales" else
-              "Given ticket, return a tuple (row, seat). Use Python // for integer division and % for remainder.")
+              f"Implement locate(ticket). Return (row, seat). Find the zero-based offset "
+              f"from ticket {first}. Use // for full rows and % for the remaining seats. "
+              f"Convert both results to one-based numbers before returning. "
+              f"Examples: locate({first}) == (1, 1), locate({first + 1}) == (1, 2), "
+              f"locate({first + width}) == (2, 1).")
     prompt = (
-        f"A venue has 12 rows of {width} seats each. Row and seat numbers both start at 1. "
-        f"The first ticket number is {first} for row 1 seat 1. Ticket numbers increase by 1 "
-        "along each row, continuing into the next row without gaps. "
-        f"{target} Use only integer literals, arithmetic and the function parameters. "
-        f"Complete this Python function with a single return statement: {HEADERS[role]}"
+        f"There are {width} seats per row. Both rows and seats are numbered from 1. "
+        f"Consecutive ticket numbers start at {first} and fill each row before the next. "
+        f"{target} Use only integer arithmetic, the input variables, and the constants "
+        f"1, {width} and {first}. Complete this Python function with one return statement: {HEADERS[role]}"
     )
     feedback = ""
     for _ in range(3):
@@ -140,7 +146,7 @@ def propose(role, stage, snapshot, path, digest):
              "generated_tokens": 0, "calls": 0, "inference_ns": 0}
 
     def infer(prompt):
-        prefix = HEADERS[role] + "\n    return " if stage == "code" else ""
+        prefix = HEADERS[role] + "\n    return" if stage == "code" else ""
         text = ("<|im_start|>system\nYou are a Python programmer. Answer concisely.<|im_end|>\n"
                 f"<|im_start|>user\n{prompt}<|im_end|>\n<|im_start|>assistant\n{prefix}")
         started = time.monotonic_ns()
