@@ -15,7 +15,7 @@ python -m pip check
 concord --version
 ```
 
-The version should read `Concord 0.1.0a3.dev0`. For an offline core install, replace `python -m pip install .` with `python -m pip install --no-index /path/to/concord_coordination-0.1.0a3.dev0-py3-none-any.whl`. The optional SDK has [separate setup instructions](AGENT_MCP.md#offline-verification). To leave the environment, run `deactivate`.
+The version should read `Concord 0.1.0a3.dev1`. For an offline core install, replace `python -m pip install .` with `python -m pip install --no-index /path/to/concord_coordination-0.1.0a3.dev1-py3-none-any.whl`. The optional SDK has [separate setup instructions](AGENT_MCP.md#offline-verification). To leave the environment, run `deactivate`.
 
 ## Prepare and review a handoff
 
@@ -68,6 +68,8 @@ git -C "$demo/source" rev-parse concord-review/demo main
 The first Git ID should match the checked candidate. The second should match the original base. The outcome is `published_for_review` and `accepted` stays false. Publication creates a local review branch. A human decides whether to merge later. See [metric definitions](SUPERVISION.md#measure-a-run) for timing, control counts and unavailable measurements.
 
 ## Check failure and recovery
+
+Before upgrading or moving a run, follow the [stopped-run backup and restore procedure](RELEASE.md#back-up-and-restore-a-stopped-run).
 
 The following optional script runs all four fixed cases outside your own project. It approves **only the generated fixtures**. Run it from this source directory with the virtual environment active. Each case needs a fresh directory.
 

@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased · 0.1.0a3.dev0
+## Unreleased · 0.1.0a3.dev1
+
+- R7c builds two clean wheels from the same Git revision, checks every member and publishes the preview checksum and source manifest in CI. Pin Linux build, SDK and provider CLI inputs by digest. The core has no runtime dependencies.
 
 - R7b adds a credential-free trial preflight. Verify reviewed checkout and installed worker bytes, isolate Git and CLI probes, corroborate adapter use and require a fresh, explicitly approved run on protected main in GitHub.
 

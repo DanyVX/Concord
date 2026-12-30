@@ -21,9 +21,13 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Verify Git availability
         run: git --version
-      - name: Install Concord with constrained MCP dependency versions
+      - name: Install Concord with hash-checked MCP and build dependencies
         run: |
-          python -m pip install -c requirements/ci-constraints.txt '.[mcp]'
+          python -m venv "$RUNNER_TEMP/check-venv"
+          source "$RUNNER_TEMP/check-venv/bin/activate"
+          echo "$VIRTUAL_ENV/bin" >> "$GITHUB_PATH"
+          python -m pip install --only-binary=:all: --require-hashes -r requirements/build-linux.txt -r requirements/mcp-linux.txt
+          python -m pip install --no-index --no-deps --no-build-isolation .
           python -m pip check
           python -m pip freeze
       - name: Run all engineering regression tests
@@ -47,9 +51,9 @@ jobs:
           python-version: '3.12'
       - name: Build and install alpha wheel in clean environment
         run: |
-          SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
-          export SOURCE_DATE_EPOCH
-          python -m pip wheel --no-deps . -w "$RUNNER_TEMP/concord-wheel"
+          python -m venv "$RUNNER_TEMP/build-venv"
+          "$RUNNER_TEMP/build-venv/bin/python" -m pip install --only-binary=:all: --require-hashes -r requirements/build-linux.txt
+          "$RUNNER_TEMP/build-venv/bin/python" -I examples/verified_build.py --expect-source "$GITHUB_SHA" --out "$RUNNER_TEMP/concord-wheel"
           sha256sum "$RUNNER_TEMP"/concord-wheel/*.whl
           python -m venv "$RUNNER_TEMP/preview-venv"
           "$RUNNER_TEMP/preview-venv/bin/pip" install --no-index --no-deps "$RUNNER_TEMP"/concord-wheel/*.whl
@@ -83,8 +87,10 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: concord-alpha-preview
+          if-no-files-found: error
           retention-days: 14
           path: |
             ${{ runner.temp }}/concord-wheel/*.whl
+            ${{ runner.temp }}/concord-wheel/manifest.json
             ${{ runner.temp }}/scripted-evidence/trials.jsonl
             ${{ runner.temp }}/scripted-evidence/summary.json

@@ -3,7 +3,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/live-provider-trial.yml'
-      - 'requirements/ci-constraints.txt'
+      - 'requirements/**'
       - 'pyproject.toml'
       - 'examples/ci_tests.py'
       - 'examples/live_provider_trial.py'
@@ -44,11 +44,21 @@ jobs:
           python-version: '3.12'
       - name: Install event revision and pinned CLI versions
         run: |
-          python -m pip install -c requirements/ci-constraints.txt '.[mcp]'
+          python -m venv "$RUNNER_TEMP/check-venv"
+          source "$RUNNER_TEMP/check-venv/bin/activate"
+          echo "$VIRTUAL_ENV/bin" >> "$GITHUB_PATH"
+          python -m pip install --only-binary=:all: --require-hashes -r requirements/build-linux.txt -r requirements/mcp-linux.txt
+          python -m pip install --no-index --no-deps --no-build-isolation .
           python -m pip check
           python -m pip freeze
-          npm install --prefix "$RUNNER_TEMP/concord-provider-tools" --no-audit --no-fund @openai/codex@0.172.0 @anthropic-ai/claude-code@2.1.326
-          echo "$RUNNER_TEMP/concord-provider-tools/node_modules/.bin" >> "$GITHUB_PATH"
+          tools="$RUNNER_TEMP/concord-provider-tools"
+          mkdir "$tools"
+          cp requirements/provider-cli/package{,-lock}.json "$tools/"
+          npm ci --prefix "$tools" --ignore-scripts --no-audit --no-fund
+          native="$tools/node_modules/@anthropic-ai/claude-code-linux-x64"
+          test -x "$native/claude"
+          test -x "$tools/node_modules/.bin/codex"
+          echo "$native:$tools/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Verify CLI versions and supported flags
         run: |
           codex --version
@@ -114,11 +124,21 @@ jobs:
           python-version: '3.12'
       - name: Install event revision and pinned CLI versions
         run: |
-          python -m pip install -c requirements/ci-constraints.txt '.[mcp]'
+          python -m venv "$RUNNER_TEMP/check-venv"
+          source "$RUNNER_TEMP/check-venv/bin/activate"
+          echo "$VIRTUAL_ENV/bin" >> "$GITHUB_PATH"
+          python -m pip install --only-binary=:all: --require-hashes -r requirements/build-linux.txt -r requirements/mcp-linux.txt
+          python -m pip install --no-index --no-deps --no-build-isolation .
           python -m pip check
           python -m pip freeze
-          npm install --prefix "$RUNNER_TEMP/concord-provider-tools" --no-audit --no-fund @openai/codex@0.172.0 @anthropic-ai/claude-code@2.1.326
-          echo "$RUNNER_TEMP/concord-provider-tools/node_modules/.bin" >> "$GITHUB_PATH"
+          tools="$RUNNER_TEMP/concord-provider-tools"
+          mkdir "$tools"
+          cp requirements/provider-cli/package{,-lock}.json "$tools/"
+          npm ci --prefix "$tools" --ignore-scripts --no-audit --no-fund
+          native="$tools/node_modules/@anthropic-ai/claude-code-linux-x64"
+          test -x "$native/claude"
+          test -x "$tools/node_modules/.bin/codex"
+          echo "$native:$tools/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Verify CLI versions and supported flags
         run: |
           codex --version

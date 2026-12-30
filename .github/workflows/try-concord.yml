@@ -5,6 +5,9 @@ on:
     paths:
       - '.github/workflows/try-concord.yml'
       - 'examples/browser_demo.py'
+      - 'examples/verified_build.py'
+      - 'requirements/**'
+      - 'README.md'
       - 'concord/**'
       - 'pyproject.toml'
   push:
@@ -12,6 +15,9 @@ on:
     paths:
       - '.github/workflows/try-concord.yml'
       - 'examples/browser_demo.py'
+      - 'examples/verified_build.py'
+      - 'requirements/**'
+      - 'README.md'
       - 'concord/**'
       - 'pyproject.toml'
 permissions:
@@ -34,7 +40,9 @@ jobs:
           python-version: '3.12'
       - name: Build and install core without provider SDK
         run: |
-          python -m pip wheel --no-deps . -w "$RUNNER_TEMP/wheel"
+          python -m venv "$RUNNER_TEMP/build-venv"
+          "$RUNNER_TEMP/build-venv/bin/python" -m pip install --only-binary=:all: --require-hashes -r requirements/build-linux.txt
+          "$RUNNER_TEMP/build-venv/bin/python" -I examples/verified_build.py --expect-source "$GITHUB_SHA" --out "$RUNNER_TEMP/wheel"
           python -m venv "$RUNNER_TEMP/demo-venv"
           "$RUNNER_TEMP/demo-venv/bin/pip" install --no-index --no-deps "$RUNNER_TEMP"/wheel/*.whl
           "$RUNNER_TEMP/demo-venv/bin/pip" check

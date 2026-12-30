@@ -1,0 +1,1 @@
+{"name":"concord-provider-tools","private":true,"dependencies":{"@anthropic-ai/claude-code":"2.1.326","@openai/codex":"0.172.0"}}

@@ -1,5 +1,5 @@
 # Baseline from CI 46236830524, with the MCP SDK and types updated together.
-# CI constraints, not a public runtime lock or a hash-verified supply chain.
+# Kept for local compatibility. CI verifies file hashes with mcp-linux.txt.
 annotated-types==0.8.0
 anyio==4.16.0
 attrs==26.1.0

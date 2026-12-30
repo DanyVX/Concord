@@ -84,3 +84,7 @@ A maximum event ID alone missed a removed handoff. Combine continuity and checke
 ### D-028 — Prove setup separately from authenticated execution
 
 Keep local verification free and isolate external version probes from the operator's private environment. Bind the trial to an explicit reviewed checkout and the Python sources used by isolated workers. Refuse stale installs and arbitrary version output. Retain adapter read counts and first-insert cursors locally to distinguish tool use from fallback activity without logging extra message text. Keep older ordinary checkpoints readable. Only the optional live evidence gate requires these new observations. [R7b scope](AUDIT.md#r7b--verify-the-opt-in-trial-before-any-billable-command)
+
+### D-029 — Build from reviewed inputs and keep stopped runs together
+
+An ignored build directory changed package membership. The creation mask changed archive bytes. Build twice in isolated directories from the reviewed Git blobs, with fixed modes and the commit timestamp. Verify every member independently and record the source and digest. Keep the core free of runtime dependencies. Lock the tested Python wheel files and optional CLI tarballs for Linux CI. Roll back by selecting the retained environment. Restore the complete stopped Git and run trees at their original paths. [Build and recovery procedure](RELEASE.md#build-verify-and-roll-back)
