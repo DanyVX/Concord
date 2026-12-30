@@ -3,7 +3,7 @@
 Read this file, docs/REVAMP.md, docs/AUDIT.md, docs/DECISIONS.md, DEVELOPMENT_STATUS.md and the relevant requirements, architecture, HCI and security documents before changing anything. Work only in the active authorized sector. The owner delegates routine engineering decisions, not paid execution, credential provisioning, licensing, destructive operations or claims unsupported by evidence.
 
 ## Current work queue
-Read [plan.md](plan.md) from the current main branch before starting or resuming the recovery effort. Keep a single active session by default and never spawn helpers. Check the assigned remote branch and draft PR, claim new work before editing and record progress in that PR as described in [the handoff rules](plan.md#how-each-chat-sees-current-work). The release maintainer owns integration and shared status. The separate study author uses only the assigned directory and records the plan and evidence there for the maintainer to incorporate. Check live refs and scoped PRs first.
+Read [plan.md](plan.md) from the current main branch before starting or resuming. One maintainer owns the queue, release work, operator study kit and shared records. Work solo without delegated helpers. Follow the [handoff rules](plan.md#how-each-chat-sees-current-work) for branch claims, draft PRs, owner reassignment and exact-revision checks. The local model workers in a disposable Concord demonstration have no project maintenance or integration authority.
 
 ## Before editing
 - Fetch the actual main and candidate refs; record exact base SHA, existing behavior, tests and applicable limitations.

@@ -1,5 +1,11 @@
 # Development status
 
+## Active release work · 30 December 2026
+
+The [release plan](plan.md#work-queue) is the single queue. One maintainer owns implementation, verification and integration. First demonstrate two local model workers exchanging reports and producing a checked change in a disposable repository. [#11](https://github.com/DanyVX/Concord/issues/11) still requires a separately approved authenticated trial. The next work is tracked in [the pair PR](https://github.com/DanyVX/Concord/pulls?q=is%3Apr+head%3Afeat%2Flocal-agent-pair), [#65](https://github.com/DanyVX/Concord/pull/65) and [#64](https://github.com/DanyVX/Concord/pull/64).
+
+[#63](https://github.com/DanyVX/Concord/pull/63) landed at `eea1025672ab73bc0d554f0a837226f823b9bf37`. [Main CI](https://github.com/DanyVX/Concord/actions/runs/52682967558) passed 217 tests per Python version. A verified build, a study protocol and a narrow coding demonstration each provide different evidence. The [live trial](docs/LIVE_TRIAL.md), [human study](https://github.com/DanyVX/Concord/issues/15) and [release evaluation](https://github.com/DanyVX/Concord/issues/18) remain open.
+
 ## Recovery and release preparation · 30 December 2026
 
 Start with the [shared work plan](plan.md) for current assignments, continuation instructions and owner-only decisions.
