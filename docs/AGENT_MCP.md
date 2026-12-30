@@ -17,8 +17,12 @@ No agent-facing tools grant reservations, change identity, release ownership, su
 A manifest step can instead have provider ("codex" or "claude"), prompt, timeout and optional model. Run `concord plan` first. Provider execution requires the exact `--expect-plan` fingerprint, `--approve` and separate billing consent via `--allow-provider`. Supply each option once in full. A changed prompt, model, base, branch, scope, step or pin requires another review. The Python supervisor also requires this fingerprint when authorizing providers. Provider availability, optional SDK and selected provider API credentials are checked before creating a run. No credential appears in the manifest or command arguments. Fresh provider configuration directories reduce accidental cross-session configuration reuse; only the selected provider key is passed explicitly. Codex uses workspace-write, Claude uses dontAsk with an explicit small tool allowlist and strict MCP config; no permission bypass or unrestricted sandbox flags. Provider stdout/stderr are discarded; private provider caches may contain sensitive data. A shared OS account can still read files or process state; run only trusted tasks on a disposable private runner with restricted, short-lived keys and spending limits. Never upload raw logs or the run directory.
 
 ## Offline verification
+
+Use a fresh CPython 3.11 or 3.12 environment on Linux x86-64 with glibc 2.34+. The first command downloads the pinned wheels. Add `--no-index --find-links /path/to/wheels` for an offline wheelhouse. The tests use disposable local processes.
+
 ```sh
-python -m pip install -c requirements/ci-constraints.txt '.[mcp]'
+python -m pip install --only-binary=:all: --require-hashes -r requirements/build-linux.txt -r requirements/mcp-linux.txt
+python -m pip install --no-index --no-deps --no-build-isolation .
 python -m pip check
 python -m examples.ci_tests
 ```
@@ -35,7 +39,9 @@ Use a clean checkout of the reviewed revision. Set `REVIEWED_SHA` to its indepen
 ```sh
 python -m venv .venv
 . .venv/bin/activate
-python -m pip install '.[mcp]'
+python -m pip install --only-binary=:all: --require-hashes -r requirements/build-linux.txt -r requirements/mcp-linux.txt
+python -m pip install --no-index --no-deps --no-build-isolation .
+python -m pip check
 python -m examples.live_provider_trial --preflight-only --expect-source "$REVIEWED_SHA"
 ```
 The response must include `"executed": false`. For a **separately authorized** attempt, provision short-lived `CODEX_API_KEY` and `ANTHROPIC_API_KEY` through the trusted secret store. Keep `--expect-source` and replace `--preflight-only` with `--execute --root NEW_PRIVATE_DIRECTORY` outside the checkout. Never pass credentials as options. The fixed trial builds and binds its own plan after checking consent. Optional --codex-model and --claude-model select documented model identifiers. The runner generates independent inert decision values, runs both providers in parallel, observes tool reads, verifies peer acknowledgements at the next synchronized checkpoint, validates actual scoped file content and commit histories, and asserts source main is unchanged. Only minimal summary evidence is printed. Retain private failure evidence and report the reason; do not rerun automatically.

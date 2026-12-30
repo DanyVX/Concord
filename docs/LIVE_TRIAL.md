@@ -13,6 +13,18 @@ The trial launches four potentially billable model commands (two stages per prov
 
 ## Credential-free checks
 
+Both workflow jobs use the reviewed [npm lockfile](../requirements/provider-cli/package-lock.json) for Linux x86-64 and check CLI versions and supported flags. To reproduce the install locally with Node and npm in a trusted shell, use a fresh directory. This step downloads the binaries and runs no setup scripts. Select the native Claude executable first because the wrapper's setup script is disabled.
+
+```bash
+tools=$(mktemp -d)
+cp requirements/provider-cli/package{,-lock}.json "$tools/"
+npm ci --prefix "$tools" --ignore-scripts --no-audit --no-fund
+native="$tools/node_modules/@anthropic-ai/claude-code-linux-x64"
+test -x "$native/claude"
+test -x "$tools/node_modules/.bin/codex"
+export PATH="$native:$tools/node_modules/.bin:$PATH"
+```
+
 Follow the [local setup check](AGENT_MCP.md#verify-setup-without-credentials) to verify the source revision, installed Python modules used by isolated workers, SDK versions and pinned CLI versions without any provider secret. The check requires Linux and the reviewed toolchain. `SOURCE_REVISION_MISMATCH` requires a fresh reviewed checkout. For `TRIAL_INSTALL_MISMATCH`, install that checkout and the MCP extra in a new environment. For `PROVIDER_VERSION_UNAVAILABLE`, verify Node, PATH and the client installation. An unrecognized version string is rejected without echoing it.
 
 The billable job requires a first attempt on protected main in the canonical repository. The approved revision must match the dispatch event and the remote main head checked again after environment approval. A rerun cannot reuse approval. A skipped job supplies no live evidence. A new attempt requires fresh review and explicit authorization. No workflow can guarantee that a branch will stay fixed after the last check.

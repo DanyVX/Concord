@@ -6,7 +6,7 @@ Multiple workers. One project. You remain in control.
 
 Concord is an experimental, local-first coordination framework for independent coding workers sharing a Git repository. It is designed to study when coordination improves correctness, elapsed time and human supervision rather than assume more agents are better.
 
-**Local engineering preview · 0.1.0a3.dev0.** Concord coordinates 2–8 trusted workers on Linux with Git and Python 3.11 or 3.12. Local examples use Python scripts and need no API keys. Codex and Claude Code support awaits authenticated trials. Worktrees share Git metadata and your operating system account.
+**Local engineering preview · 0.1.0a3.dev1.** Concord coordinates 2–8 trusted workers on Linux with Git and Python 3.11 or 3.12. Local examples use Python scripts and need no API keys. Codex and Claude Code support awaits authenticated trials. Worktrees share Git metadata and your operating system account.
 
 ## Try a three-worker handoff
 

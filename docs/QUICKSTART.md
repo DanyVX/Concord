@@ -15,7 +15,7 @@ python -m pip check
 concord --version
 ```
 
-The version should read `Concord 0.1.0a3.dev0`. For an offline core install, replace `python -m pip install .` with `python -m pip install --no-index /path/to/concord_coordination-0.1.0a3.dev0-py3-none-any.whl`. The optional SDK has [separate setup instructions](AGENT_MCP.md#offline-verification). To leave the environment, run `deactivate`.
+The version should read `Concord 0.1.0a3.dev1`. For an offline core install, replace `python -m pip install .` with `python -m pip install --no-index /path/to/concord_coordination-0.1.0a3.dev1-py3-none-any.whl`. The optional SDK has [separate setup instructions](AGENT_MCP.md#offline-verification). To leave the environment, run `deactivate`.
 
 ## Prepare and review a handoff
 
