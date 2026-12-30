@@ -135,7 +135,15 @@ class TrialBoundaryTests(unittest.TestCase):
         with patch.object(trial, "__file__", str(launcher)), patch.object(trial, "concord") as active, \
                 patch.object(trial, "isolated_package", return_value=installed):
             active.__file__ = str(checkout / "__init__.py")
-            self.assertEqual(trial.reviewed_source(head), head)
+            with patch.object(trial, "_probe", return_value=b"") as probe:
+                self.assertEqual(trial.reviewed_source(head), head)
+                probe.assert_called_once()
+                self.assertIn("make_server", probe.call_args.args[0][-1])
+            with patch.object(trial, "_probe", side_effect=subprocess.CalledProcessError(1, ["PRIVATE"])):
+                with self.assertRaises(BoardError) as error:
+                    trial.reviewed_source(head)
+                self.assertEqual(error.exception.code, "TRIAL_INSTALL_MISMATCH")
+                self.assertNotIn("PRIVATE", str(error.exception))
             for file in (installed / "mcp_server.py", installed / "extra.py"):
                 with self.subTest(file=file.name):
                     file.write_text("# different\n")

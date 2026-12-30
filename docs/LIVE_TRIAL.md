@@ -13,7 +13,7 @@ The trial launches four potentially billable model commands (two stages per prov
 
 ## Credential-free checks
 
-Follow the [local setup check](AGENT_MCP.md#verify-setup-without-credentials) to verify the source revision, installed Python modules used by isolated workers, SDK versions and pinned CLI versions without any provider secret. The check requires Linux and the reviewed toolchain. `SOURCE_REVISION_MISMATCH` requires a fresh reviewed checkout. For `TRIAL_INSTALL_MISMATCH`, install that checkout and the MCP extra in a new environment. For `PROVIDER_VERSION_UNAVAILABLE`, verify Node, PATH and the client installation. An unrecognized version string is rejected without echoing it.
+Follow the [local setup check](AGENT_MCP.md#verify-setup-without-credentials) to verify the source revision, installed Python modules used by isolated workers, SDK versions, server initialization and pinned CLI versions without any provider secret. The check requires Linux and the reviewed toolchain. `SOURCE_REVISION_MISMATCH` requires a fresh reviewed checkout. For `TRIAL_INSTALL_MISMATCH`, install that checkout and the MCP extra in a new environment. For `PROVIDER_VERSION_UNAVAILABLE`, verify Node, PATH and the client installation. An unrecognized version string is rejected without echoing it.
 
 The billable job requires a first attempt on protected main in the canonical repository. The approved revision must match the dispatch event and the remote main head checked again after environment approval. A rerun cannot reuse approval. A skipped job supplies no live evidence. A new attempt requires fresh review and explicit authorization. No workflow can guarantee that a branch will stay fixed after the last check.
 
@@ -41,7 +41,7 @@ Record the following non-sensitive fields in the issue after an authorized attem
 | Attempt and outcome | Workflow run URL, UTC date, reviewed and observed source revisions, pass / failed / blocked |
 | Provider identity | Actual Codex and Claude CLI versions; model selection if known (default/unknown otherwise) |
 | Overlap | Positive overlap of confirmed first-stage process lifetimes recorded as provider_overlap_seconds |
-| Checkpoint exchange | `peer_exchange_verified=true` and `mcp_exchanges_verified=4`. Each sealed outbox must match a complete adapter read followed by the exact report. |
+| Checkpoint exchange | `peer_exchange_verified=true` and `mcp_exchanges_verified=4`. Each sealed inbox must match its ordered board slice, with a complete adapter read before the exact tool report. |
 | Candidate evidence | scope_checked_candidates=2, committed_peer_bytes_verified=true; gate checks distinct immutable commits and assigned content |
 | Source preservation | source_unchanged=true refers to the generated fixture repository's main and clean source checkout |
 | Limits | accepted=false, benchmark_claim=false; actual usage/cost if available, otherwise unknown; no real-task integration or performance claim |
