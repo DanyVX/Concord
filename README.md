@@ -56,6 +56,7 @@ GitHub Actions tests Python 3.11 and 3.12, exercises Git and MCP, and builds and
 - [Workspace integrity](docs/WORKSPACES.md)
 - [Process supervision](docs/SUPERVISION.md)
 - [Experimental agent and MCP adapters](docs/AGENT_MCP.md)
+- [Run two local coding models together without API keys](docs/LOCAL_AGENTS.md)
 - [Contracts and integration](docs/INTEGRATION.md)
 - [Benchmark harness](docs/BENCHMARK.md)
 - [Alpha preview and release gates](docs/RELEASE.md)
