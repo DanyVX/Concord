@@ -299,3 +299,14 @@ Check every sealed trial inbox against the exact ordered board slice in the exis
 **Change.** Add `examples/verify_mcp.py`, `tests/test_mcp_smoke.py` and directions in `docs/AGENT_MCP.md`. Use the installed Python environment, official SDK and a single supervised stdio subprocess in a temporary directory. Confirm the two advertised tools and input shapes, frozen pagination, a typed refusal, retry deduplication, a sealed receipt and single delivery. Emit a bounded JSON summary or actionable setup error. Never open a user-supplied checkpoint. Avoid paid clients, keys or new dependencies.
 
 **Alternatives, risks and checks.** An import or version probe cannot verify transport or persistence. A live trial requires separate authorization. Bound the local test, avoid forwarding credentials or printing raw exception content, and keep core-only installation functional. Check a real isolated installation on Python 3.11 and 3.12, omitted SDK, malformed evidence and command usage. This verifies a disposable exchange only. Provider behavior and independent validation remain open.
+
+### R8 execution after reassignment · 30 December 2026
+
+The owner reassigned this queue to one maintainer. The only recovered #65 change at `c2cd05b` was this plan. Reproduce failures locally and retain the existing criteria. Work solo in the order below. Keep the shared assignment, plan and continuation records in [#66](https://github.com/DanyVX/Concord/pull/66), the model demonstration in [#67](https://github.com/DanyVX/Concord/pull/67) and the study materials in [#64](https://github.com/DanyVX/Concord/pull/64). This supersedes the earlier parallel assignment.
+
+1. Check run destinations, Git namespace conflicts and recovery, including packed refs and branches held by linked worktrees. Keep plan review available for existing runs.
+2. Stop active CLI workers safely on catchable termination signals, including races during launch.
+3. Check a working local installation and the separate optional adapter. Exercise both SDK-present and SDK-absent paths.
+4. Build and verify an offline kit from the reviewed source. Keep the existing wheel, guides and CLI compatible. Give this engineering preview its own development version. Check clean installs, repeat builds, negative tests and a reversible change of environment on both supported Python versions.
+
+Record exact tested revisions and limitations in the PR. Integration needs the owner's decision on merge authority. Paid calls, protected credentials, human studies, license selection and release publication remain outside this change.
