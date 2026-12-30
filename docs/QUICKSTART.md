@@ -69,6 +69,8 @@ The first Git ID should match the checked candidate. The second should match the
 
 ## Check failure and recovery
 
+Before upgrading or moving a run, follow the [stopped-run backup and restore procedure](RELEASE.md#back-up-and-restore-a-stopped-run).
+
 The following optional script runs all four fixed cases outside your own project. It approves **only the generated fixtures**. Run it from this source directory with the virtual environment active. Each case needs a fresh directory.
 
 ```bash

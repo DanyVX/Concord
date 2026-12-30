@@ -4,34 +4,53 @@
 
 ## Start or resume
 
-A new chat needs one starting message. Use the first line for normal work. Use the second only when handing the study to another chat.
+For a new chat, send one line. Use the first for normal work and the second only for the study. In a chat that already knows its role, “Continue from plan.md” is enough.
 
 - **Release maintainer** · “Follow `plan.md` on `origin/main` for DanyVX/Concord as release maintainer. Work solo.”
 - **Second chat** · “Follow `plan.md` on `origin/main` for DanyVX/Concord as study author. Work solo.”
 
-A file cannot wake an idle chat. Keep one session active by default. To switch chats, finish or pause the current one first. Record the branch, last verified commit, checks, next action and blockers in the PR before handing off. The next chat can resume from that record. No ongoing supervision or repeated task prompts are needed while a session is running.
+A file cannot wake an idle chat. Keep one session active by default. To switch chats, finish or pause the current one first. Sessions cannot see each other's private conversations or local edits.
 
 1. From your own checkout, run `git fetch --no-tags origin main`, `git show origin/main:plan.md` and `git status --short --branch`. Read [AGENTS.md](AGENTS.md), [development status](DEVELOPMENT_STATUS.md) and the relevant [audit entry](docs/AUDIT.md).
-2. Check [open PRs](https://github.com/DanyVX/Concord/pulls), the task branch and the latest review for its exact base and head. Git refs and check logs determine what has actually landed. If the table is stale, follow verified GitHub evidence.
-3. A matching branch or open PR is work in progress. Resume your own work. If another writer owns the task, leave it alone. Never share a writable checkout, overwrite another session's changes or force-push.
-4. Keep the next step and blockers in the task's PR description. The release maintainer alone updates this file at integration milestones. Put a PR's own final SHA in its PR record, outside that commit.
+2. Check [open PRs](https://github.com/DanyVX/Concord/pulls) and [remote branches](https://github.com/DanyVX/Concord/branches) for the exact branch in the queue. Compare the PR's base, head, latest review and CI. Git refs and logs determine what landed.
+3. Pick the first unfinished item for your role. Continue until it passes its exit checks or is blocked. Never share a writable checkout, overwrite another session's changes or force-push.
+
+## How each chat sees current work
+
+**The branch reserves the task. The draft PR shows progress.** This file changes at integration milestones. To find the latest update between milestones, read the top of the matching PR.
+
+- **Claim** a new task by creating its named branch on GitHub from the verified main commit before editing. If creation fails or the branch already exists, fetch again and inspect it. A branch without a PR is reserved. Never create a competing branch for the same work.
+- **Record** the scoped plan in the first commit, push it and open one draft PR. Put this block at the top of its description. Replace the values at each milestone, failed check, pause and handoff. Use public-safe details only.
+- **Resume** work you already own. A different chat may take over only after an explicit handoff or owner reassignment. Fetch the named branch, compare the recorded head, then update the owner and state before editing. A quiet chat or a stale timestamp gives no permission to take over.
+- **Finish** by checking the remote head, recording the evidence and naming the next action. Only the release maintainer integrates authorized work and updates this queue. A merged PR means the branch's work landed. Check the main run separately. A closed, unmerged PR needs investigation.
+
+```text
+Owner       role and short session label
+State       In progress | Blocked | Ready for handoff | Ready for review
+Scope       branch, issue and files being changed
+Revision    main base and last pushed head
+Verified    last tested commit, checks and evidence links
+Next        one concrete action and any blocker
+```
+
+Refresh before resuming, changing scope or merging. No background monitoring. If another session owns the only available work, stop.
 
 ## Work queue
 
 | Order | Owner and branch | Work and exit condition |
 | --- | --- | --- |
 | 1 | Release maintainer | **Landed** through [#61](https://github.com/DanyVX/Concord/pull/61). All #54–60 heads are in [main](https://github.com/DanyVX/Concord/commit/afd1a2f0f68f1d6dcbed6c5ee695eb6fbfebbfee). [Core checks](https://github.com/DanyVX/Concord/actions/runs/52636376722) passed 202 tests per Python version. |
-| 2 | Release maintainer · `fix/trial-boundary` | [#62](https://github.com/DanyVX/Concord/pull/62) verifies the reviewed source, isolated SDK, official CLI versions and complete MCP receipts. Require the damaged-inbox and broken-server tests, clean install, exact CI and post-merge checks. |
-| 3 | Release maintainer · `build/verified-preview` | After #62, finish the locked build inputs and deterministic preview. Build twice, compare every delivered module and the wheel hash, reject stale files and altered dependencies, install offline and verify real CLI walkthroughs. |
-| 4 | Release maintainer · `docs/release-operations` | Verify upgrade, rollback, quiescent backup and restore, failure recovery, metrics and supported limits on the integrated build. Record exact evidence and remaining decisions. Keep the preview available locally. |
-| 5 | Study author · `docs/operator-study` | [#15](https://github.com/DanyVX/Concord/issues/15). Work only under `docs/operator-study/`. Use the study checklist below. The study has no dependency on paid clients. |
+| 2 | Release maintainer · `fix/trial-boundary` | **Landed** in [#62](https://github.com/DanyVX/Concord/pull/62). [Main](https://github.com/DanyVX/Concord/commit/5977954cc12b1369033a64a98f214394e6092618) matches the [tested tree](https://github.com/DanyVX/Concord/actions/runs/52681882682). Source, isolated SDK, CLI versions and complete MCP receipts passed credential-free checks. |
+| 3 | Release maintainer · `build/verified-preview` | [Preview build and operations PR](https://github.com/DanyVX/Concord/pulls?q=is%3Apr+head%3Abuild%2Fverified-preview). Require two identical verified builds, checked dependencies, an offline install and four real CLI walkthroughs. The [operations guide](docs/RELEASE.md#back-up-and-restore-a-stopped-run) travels with the wheel changes. |
+| 4 | Same maintainer · same PR | After merge, verify the exact main wheel against CI, run recovery and controls, check metrics and supported limits, and preserve a tested local kit. Record the main SHA and result with the PR evidence. No separate documentation branch is needed. |
+| 5 | Study author · `docs/operator-study` | [#15](https://github.com/DanyVX/Concord/issues/15). Check the [study PR](https://github.com/DanyVX/Concord/pulls?q=is%3Apr+head%3Adocs%2Foperator-study). Work only under `docs/operator-study/` after a handoff. Follow the study checklist below. |
 
 ## Study author checklist
 
 - Start from current main on the assigned branch. Record the base SHA, scope, design and checks in `docs/operator-study/README.md` before filling out the kit. Keep this assignment's notes there and in the draft PR. The release maintainer handles shared continuity files.
 - Follow [the formative protocol](docs/HCI.md). Prepare voluntary consent and withdrawal wording, a facilitator guide, participant instructions, a counterbalanced manual Git worktree comparison, and blank forms. Cover onboarding, diagnosis, pause, stop, recovery and exact-commit review.
 - Include success criteria, errors, elapsed time, assistance, workload, SUS and limitations. Check commands on disposable repositories and verify relative links. Use no real participant data. Leave examples clearly separate from observations.
-- Open one draft PR against main and describe the checks, unresolved questions and next action. No runtime, policy, workflow or shared-file edits. Do not recruit, send messages, collect responses or merge. Stop after handoff unless the PR needs a correction.
+- Update the draft PR against main with the checks, unresolved questions and next action. No runtime, policy, workflow or shared-file edits. Do not recruit, send messages, collect responses or merge. Stop after handoff unless the PR needs a correction.
 
 ## Release maintainer checklist
 

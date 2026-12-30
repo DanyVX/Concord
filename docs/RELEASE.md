@@ -36,12 +36,29 @@ The [build lock](../requirements/build-linux.txt) and [SDK lock](../requirements
 
 Run the [installed scenarios](QUICKSTART.md#check-failure-and-recovery) with this environment. Keep the previous environment, wheel, digest and run evidence while validating a replacement. Finish or stop active workers through their original supervisor and verify quiescence. For rollback, select the previous environment for new runs. Retain the matching binaries and SDK to inspect each existing run. Earlier versions cannot read every newer checkpoint format. Preserve each worktree and avoid editing live databases.
 
+## Back up and restore a stopped run
+
+This procedure covers a trusted local repository with private storage and an agreed maintenance window. Establish a single operator. Test restoration on a disposable fixture first.
+
+1. **Stop writes.** Let the supervisor finish or request a stop. Review `concord status "$run" --json` and `concord activity "$run" --json`. Check independently that no processes are still using the repository or run, including detached descendants, editors, Git maintenance and other supervisors. A paused run is still live. After supervisor loss, follow [startup recovery](SUPERVISION.md#startup-and-checkpoint-recovery-sector-04). Never signal a saved PID blindly.
+2. **Inventory the paths.** Record the CLI version, wheel digest, environment versions, plan, source root, `git -C "$source" rev-parse --path-format=absolute --git-common-dir`, `git -C "$source" worktree list --porcelain`, base and review commits, and the complete run path. Save `concord metrics "$run" --json`. Include any external Git object stores. Keep paths and raw records private.
+3. **Take one consistent backup.** While all writers remain stopped, capture the entire source, shared Git metadata and objects, linked worker and integration directories, uncommitted and ignored files, plan and run tree, including database sidecars. Preserve permissions, links and timestamps. Use a private encrypted destination outside those trees and retain a checksum inventory separately. A clone alone omits work in progress. Treat caches and diagnostic files as sensitive.
+4. **Restore without overwriting.** Keep the originals intact. Use an isolated recovery environment with empty destinations at the original absolute paths. Restore all related trees together. Verify the file inventory and checksums before opening the databases. For every SQLite file on the restored copy, use a read-only connection and require `PRAGMA integrity_check` to return `ok` and `PRAGMA foreign_key_check` to return no rows. Stop on any discrepancy.
+5. **Check the result.** Run `git -C "$source" fsck --full` and compare the registered worktrees, each worktree root and commit, source main, review refs and uncommitted files to the inventory. Use the original CLI to inspect status, activity, metrics and recovery. Compare outcomes, recorded timing, launch counts and controls. The observation timestamp may change. Retain both copies if anything differs.
+
+| Observation | Operator action |
+| --- | --- |
+| `worker_failed` or `stopped` | Inspect `concord recover "$run" --json` and preserved edits. Review any salvage manually in a fresh run. |
+| `integration_failed` | Keep the detached candidate and failed check evidence. Resolve the contract or implementation and review a new candidate. |
+| Missing evidence, uncertain process state or a database check failure | Keep writes stopped. Preserve the evidence for inspection. Never clear locks, repair rows or publish on the basis of partial results. |
+| `published_for_review` | Compare the exact local review commit with the recorded candidate and confirm source main stayed unchanged. Human acceptance remains a separate decision. |
+
 ## Release gates still open
 
-- Owner-only branch protection remains unconfigured (A-001); the connector could not modify repository settings.
-- Actual authenticated Codex and Claude Code interoperability: issue #11. No API keys or billable usage authorized.
-- Independent security/HCI review and consenting formative usability study: issue #15. No accessibility conformance claim.
-- Real comparative evaluation and release/licensing decision: see the external release issue. No real performance claim, approved open-source license or stable distribution claim.
+- The owner must verify branch rules and the protected trial environment using [the security guidance](../SECURITY.md).
+- [#11](https://github.com/DanyVX/Concord/issues/11) needs a separately authorized authenticated trial with spend limits.
+- [#15](https://github.com/DanyVX/Concord/issues/15) needs independent security and usability review and consenting study participants.
+- [#18](https://github.com/DanyVX/Concord/issues/18) needs a real comparative evaluation and an owner decision on licensing and distribution.
 
 The implementation is not a sandbox; process groups and Git worktrees do not enforce hostile-worker isolation. Use disposable trusted repositories and commands. Git and SQLite are not a distributed atomic transaction; administrative operations must remain serialized. Recovery does not automatically reassign ownership or kill recorded PIDs. No automatic push or merge into main.
 
